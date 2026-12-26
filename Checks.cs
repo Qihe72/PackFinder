@@ -139,15 +139,15 @@ class Checks {
             }
             Snap(shell,"home");Console.WriteLine("Home rendered");
             if(args.Length>0)CheckView(shell);
-            if(args.Length>0 && args[0]=="real"){
+            if(args.Length>0 && (args[0]=="real"||args[0]=="real-ui")){
                 shell.Input.Text="Chrome";shell.Start();
                 shell.Input.Text="微信";shell.Start();
-                for(int i=0;i<80;i++){Pump(250);if(((Button)shell.Win.FindName("Go")).Content.ToString()=="搜索")break;}
+                for(int i=0;i<(Engine.CommandTimeout+5)*4;i++){Pump(250);if(((Button)shell.Win.FindName("Go")).Content.ToString()=="搜索")break;}
                 var rs=shell.Results.Items.OfType<Entry>().ToList();
                 Console.WriteLine("rows="+rs.Count+" "+((TextBlock)shell.Win.FindName("Status")).Text);
                 Check(rs.Any(x=>x.Target=="Tencent.WeChat.Universal")&&!rs.Any(x=>x.Target=="Google.Chrome"),"parallel UI search / cancellation");
                 shell.Results.SelectedItem=rs.First(x=>x.Type=="在线"&&x.Target=="Tencent.WeChat.Universal");
-                for(int i=0;i<55;i++){Pump(200);if(((Entry)shell.Results.SelectedItem).Loaded)break;}
+                for(int i=0;i<(Engine.CommandTimeout+5)*5;i++){Pump(200);if(((Entry)shell.Results.SelectedItem).Loaded)break;}
                 Check(((Entry)shell.Results.SelectedItem).Url!=null,"online selection received URL");
                 Check(!rs.Any(x=>x.Type=="已装"&&x.Version!=null&&x.Version.StartsWith("Tencent.")),"versioned display names");
                 Pump(250);Snap(shell,"online");

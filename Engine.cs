@@ -113,7 +113,8 @@ public static class Engine {
         if(!Regex.IsMatch(e.Target,@"^[\w][\w+.-]*$")) throw new Exception("软件包标识不完整，请按全名重搜。");
         return verb+" --id "+Quote(e.Target)+" --exact --source winget";
     }
-    public static string Run(string args,CancellationToken ct,int seconds=75) {
+    internal const int CommandTimeout=75;
+    public static string Run(string args,CancellationToken ct,int seconds=CommandTimeout) {
         ct.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo(Winget,args+" --disable-interactivity"){
             UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true,CreateNoWindow=true,
@@ -415,7 +416,7 @@ public static class Engine {
         if(mode==2)push(custom,100);
         else {
             string own=typeof(Engine).Assembly.Location;
-            if(q.Match("PackFinder")||q.Match("寻包")){
+            if(q.Match("PackFinder")||q.Match("寻包")||q.Match(Path.GetFileName(own))){
                 var self=new FileInfo(own);
                 if(self.Exists&&self.Extension.Equals(".exe",StringComparison.OrdinalIgnoreCase)){
                     seen.Add(own);

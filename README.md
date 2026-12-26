@@ -6,11 +6,22 @@
 
 | 平台 | 版本 | 下载与使用 |
 | --- | --- | --- |
-| Windows 10 / 11 | 1.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-Windows-1.1.exe) · [使用说明](#windows-便携版) |
-| Android 7.0 及以上 | 1.0.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-Android-1.0.0.apk) · [手机版说明](mobile/README.md) |
-| iPhone | 1.0.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-iOS-1.0.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+| Windows 10 / 11 | 1.1.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.1/PackFinder-Windows-1.1.1.exe) · [使用说明](#windows-便携版) |
+| Android 7.0 及以上 | 1.0.1 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.1/PackFinder-Android-1.0.1.apk) · [手机版说明](mobile/README.md) |
+| iPhone | 1.0.1 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.1/PackFinder-iOS-1.0.1-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/mobile-v1.0.0) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/51890847070)
+[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/mobile-v1.0.1) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.1/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/51943563287)
+
+## 找回被改名的安装包
+
+| 手里的文件 | 可以怎么搜 |
+| --- | --- |
+| `base1.apk`、`base (2).apk` | 输入文件名、应用名称或 Android 包名。可读取时会显示安装包声明的名称、包名和版本。 |
+| `Tencentsetup.exe` | 输入 `Tencent`、`腾讯` 或完整文件名。也可按文件内的产品名称、原始文件名、描述或厂商查询。厂商名本身无法确定具体产品。 |
+| `微信\安装包\4.0\x64\setup.exe` | 搜「微信」或「WeChat」。选择「指定目录」时，请把「微信」这一层包含在内。 |
+| `Weixin\win\install.exe` | 搜「微信」。即使有多份同名文件，也会按不同位置分别列出。 |
+
+只靠目录命中的 Windows 文件会标成「待核对」，详情会显示命中的目录。微信和 QQ 的公共收件目录不代表文件所属应用。没有可用文件信息、目录名和应用名也无关时，请按原始文件名或扩展名查找。所有识别信息都可能不完整或被伪造，不能代替签名或来源检查。
 
 ## 手机版
 
@@ -45,12 +56,12 @@ Flutter 工程位于 [mobile](mobile/)，包括移动端源码、测试和构建
 
 ## 范围与限制
 
-默认查 Windows 下载目录、桌面和各固定盘上的常见下载或软件目录。下载位置为盘符根目录时，默认仅查根目录和下一级，常见目录另行查找。可切换固定磁盘全盘搜索或指定一个目录。常用和全盘模式会尝试连接已运行的 Everything，未启动时使用文件遍历。全盘搜索跳过系统、缓存、部分开发目录、重解析点和无权访问的位置。最多展示 200 个本地候选与 60 条 WinGet 搜索结果。仅按名称和部分上级文件夹名称匹配，改名为无关名称的包可能漏掉。
+默认查 Windows 下载目录、桌面和各固定盘上的常见下载或软件目录。下载位置为盘符根目录时，先查根目录和下一级，遇到匹配的应用文件夹或常见下载目录再深入。可切换固定磁盘全盘搜索或指定一个目录。常用和全盘模式会尝试连接已运行的 Everything，未启动时使用文件遍历。全盘搜索跳过系统、缓存、部分开发目录、重解析点和无权访问的位置。最多展示 200 个本地候选与 60 条 WinGet 搜索结果。查不到时，可以选包含应用名的上级目录，减少搜索范围。全盘模式不会检查所有普通程序的内部信息。
 
-本地检索使用 Windows 文件信息和注册表。在线功能依赖已安装的 WinGet 及其 winget 源，可能查询或刷新源。取消“查询 WinGet”后只查本机。软件主页与安装包链接来自包清单或系统记录，不能保证每个来源都属于厂商。不同语言或版本的 WinGet 可能影响字段解析，主要适配中文和英文。程序不写入启动项，不安装后台服务。
+本地检索只读文件名、上级目录、安装包信息和注册表，不会执行安装包。会检查常见的微信及 QQ 收件位置，仅读取检索所需的安装包信息。EXE 和 APK 的识别结果仅在本次运行中缓存，文件大小或修改时间变化时重新读取。在线功能依赖已安装的 WinGet 及其 winget 源，可能查询或刷新源。取消“查询 WinGet”后只查本机。软件主页与安装包链接来自包清单或系统记录，不能保证每个来源都属于厂商。不同语言或版本的 WinGet 可能影响字段解析，主要适配中文和英文。程序不写入启动项，不安装后台服务。
 
 ## 源码
 
-Windows 10/11，.NET Framework 4.8，使用系统自带的 C# 编译器。源码目录中用 PowerShell 运行 `./build.ps1` 生成独立 EXE。若需运行开发测试，可执行 `./build.ps1 -Check` 后运行 `./Check.exe`，附加 `real` 参数会查询真实 WinGet 和已装列表，并在该目录生成界面截图。运行 `./Check.exe transfer` 可离线验证分段、暂停恢复、重试和损坏拦截。`./Check.exe transfer live` 还会在测试目录下载 CC Switch 4.0.59 并校验。开发测试不安装软件。
+Windows 10/11，.NET Framework 4.8，使用系统自带的 C# 编译器。源码目录中用 PowerShell 运行 `./build.ps1` 生成独立 EXE。若需运行开发测试，可执行 `./build.ps1 -Check` 后运行 `./Check.exe`，附加 `real` 参数会查询真实 WinGet 和已装列表，并在该目录生成界面截图。运行 `./Check.exe lookup` 检查文件与目录检索，可追加寻包 APK 的路径验证改名识别。运行 `./Check.exe transfer` 可离线验证分段、暂停恢复、重试和损坏拦截。`./Check.exe transfer live` 还会在测试目录下载 CC Switch 4.0.59 并校验。开发测试不安装软件。
 
 参考文档：[WinGet 搜索](https://learn.microsoft.com/zh-cn/windows/package-manager/winget/search)、[WinGet 下载](https://learn.microsoft.com/zh-cn/windows/package-manager/winget/download)、[Everything IPC](https://www.voidtools.com/support/everything/sdk/ipc_c_example/)。

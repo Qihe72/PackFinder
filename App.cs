@@ -118,7 +118,10 @@ public class Shell {
             return dlg.ShowDialog()==Forms.DialogResult.OK?dlg.SelectedPath:null;
         }
     }
-    void Tick(){elapsed.Text=(pending>0?"搜索中  ·  ":"共 "+rows.Count+" 条  ·  ")+watch.Elapsed.TotalSeconds.ToString("0.0")+" 秒";}
+    void Tick(){
+        bool waiting=pending>0&&watch.Elapsed.TotalSeconds>8&&netStatus=="正在查 WinGet"&&scanStatus!="正在查找文件";
+        elapsed.Text=(pending==0?"共 "+rows.Count+" 条  ·  ":waiting?"等待 WinGet  ·  ":"搜索中  ·  ")+watch.Elapsed.TotalSeconds.ToString("0.0")+" 秒";
+    }
     void Stop(){
         cancel.Cancel();pending=0;watch.Stop();clock.Stop();Get<Button>("Go").Content="搜索";
         status.Text="已停止搜索，保留当前结果";elapsed.Text="已停止";Refresh();
