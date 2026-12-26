@@ -6,9 +6,11 @@
 
 | 平台 | 版本 | 下载与使用 |
 | --- | --- | --- |
-| Windows 10 / 11 | 1.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/raw/refs/heads/main/%E5%AF%BB%E5%8C%85.exe) · [使用说明](#windows-便携版) |
-| Android 7.0 及以上 | 1.0.0 试用版 | [安装包与校验值](https://github.com/Qihe72/PackFinder/releases) · [手机版说明](mobile/README.md) |
-| iPhone | 1.0.0 自签版 | [构建与个人签名](mobile/README.md#iphone-构建与自签) · [构建记录](https://github.com/Qihe72/PackFinder/actions/workflows/ios.yml) |
+| Windows 10 / 11 | 1.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-Windows-1.1.exe) · [使用说明](#windows-便携版) |
+| Android 7.0 及以上 | 1.0.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-Android-1.0.0.apk) · [手机版说明](mobile/README.md) |
+| iPhone | 1.0.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-iOS-1.0.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+
+[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/mobile-v1.0.0) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/51890847070)
 
 ## 手机版
 

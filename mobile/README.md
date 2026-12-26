@@ -12,7 +12,7 @@
 本次为 release 构建，使用 Android 测试签名。包名为 cn.packfinder.packfinder，支持 arm64-v8a、armeabi-v7a 和 x86_64。自行构建时签名可能不同，覆盖安装需要相同签名。源码包不包含签名私钥。
 
 本次 APK 的 SHA-256 为
-`8BEAF7FA0546745CFE3A4D4E4DB2DE4197458E70131DBABC39D348B6319D86A2`。Windows 可在文件所在目录用 PowerShell 运行 `Get-FileHash .\PackFinder-Android-1.0.0.apk` 核对。
+`9F3DA3FBEEFD4DE3AF994887A6C8D5818875A40701F165C2B4FE949DEF3D2BB0`。Windows 可在文件所在目录用 PowerShell 运行 `Get-FileHash .\PackFinder-Android-1.0.0.apk` 核对。
 
 ## 搜索范围与隐私
 
@@ -30,7 +30,9 @@
 
 ## iPhone 构建与自签
 
-可以先查看 [发布页](https://github.com/Qihe72/PackFinder/releases) 是否提供未签名 IPA，已有文件可直接从第 3 步开始。自行构建可以选择下面两种方式之一。工程最低部署目标为 iOS 13，签名工具可能另有系统版本要求。
+下载 [未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/PackFinder-iOS-1.0.0-unsigned.ipa) 后，可直接从第 3 步开始。也可以通过第 1 或第 2 步自行构建。工程最低部署目标为 iOS 13，签名工具可能另有系统版本要求。
+
+本版已通过 [GitHub Actions 的 macOS 构建](https://github.com/Qihe72/PackFinder/actions/runs/51890847070)。应用标识为 cn.packfinder.packfinder，支持 arm64。下载后可对照 [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/mobile-v1.0.0/SHA256SUMS.txt) 检查原始文件。自行签名会改变文件摘要。
 
 1. 有 Mac 时，安装 Xcode 和 Flutter 3.41.9，按 [Flutter 的 iOS 构建说明](https://docs.flutter.dev/deployment/ios) 配置环境。在手机工程目录（完整仓库中的 `mobile/`）执行 `flutter pub get` 和 `bash tool/build_ios.sh`。成功后文件位于 `build/ios/PackFinder-unsigned.ipa`。
 2. 使用云端时，在有写入权限的仓库或自己的 Fork 中，保留仓库根目录的 [iOS 工作流](../.github/workflows/ios.yml) 和 mobile 目录。手动进入 **Actions → PackFinder unsigned iOS → Run workflow**。工作流会运行检查和测试，再用 macOS 构建。成功后在本次运行的 Artifacts 下载 **PackFinder-iOS-unsigned** 并解压。构建产物保留 7 天。请先确认账号的 Actions 额度和费用。[手动运行说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
