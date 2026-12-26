@@ -1,8 +1,26 @@
-﻿# 寻包 · PackFinder 1.1
+﻿# 寻包 · PackFinder
 
 > 本项目不可商用。
 
-Windows 便携版。双击「寻包.exe」，输入软件名，按 Enter。无需安装本工具，无需管理员权限。软件包安装时 Windows 可能单独请求权限。
+输入软件名，查找本地安装包、已安装应用和在线下载来源。支持用中英文别名搜索，下载前可以核对发布者、版本和文件来源。
+
+| 平台 | 版本 | 下载与使用 |
+| --- | --- | --- |
+| Windows 10 / 11 | 1.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/raw/refs/heads/main/%E5%AF%BB%E5%8C%85.exe) · [使用说明](#windows-便携版) |
+| Android 7.0 及以上 | 1.0.0 试用版 | [安装包与校验值](https://github.com/Qihe72/PackFinder/releases) · [手机版说明](mobile/README.md) |
+| iPhone | 1.0.0 自签版 | [构建与个人签名](mobile/README.md#iphone-构建与自签) · [构建记录](https://github.com/Qihe72/PackFinder/actions/workflows/ios.yml) |
+
+## 手机版
+
+默认查询当前设备平台，也能切换到 Android、iOS 或 Windows。可以试试搜索「Termux」「微信」或「CC Switch」。开启深度检索可追加历史版本、互联网存档、论坛及公开分享线索。部分来源可能限流或只提供网页入口。
+
+默认检索无需注册或付费 API。可自行配置兼容接口来扩展别名。下载支持暂停、重试和断点续传，实际能力取决于来源。请核对第三方文件的发布者与校验值。Android 包使用测试签名，iPhone 需自行签名。
+
+Flutter 工程位于 [mobile](mobile/)，包括移动端源码、测试和构建说明。Windows 源码仍在仓库根目录。
+
+## Windows 便携版
+
+双击「寻包.exe」，输入软件名，按 Enter。无需安装本工具，无需管理员权限。软件包安装时 Windows 可能单独请求权限。
 
 ## 怎么用
 

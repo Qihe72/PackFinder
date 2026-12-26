@@ -1,0 +1,36 @@
+name: PackFinder unsigned iOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Xcode and install Flutter
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          git clone --depth 1 --branch 3.41.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --ios
+      - name: Verify project
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Build without account or certificates
+        run: bash tool/build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PackFinder-iOS-unsigned
+          path: mobile/build/ios/PackFinder-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

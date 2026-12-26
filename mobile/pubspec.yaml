@@ -1,0 +1,19 @@
+name: packfinder
+description: 寻包 · 跨平台软件检索与下载
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  html: ^0.15.6
+  crypto: ^3.0.7
+  yaml: ^3.1.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
