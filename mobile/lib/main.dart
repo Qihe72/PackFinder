@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'catalog.dart';
 import 'download.dart';
+import 'file_probe.dart';
 
 const ink = Color(0xff152b44),
     blue = Color(0xff2359d7),
@@ -115,6 +116,8 @@ class _HomeState extends State<Home> {
   int tab = 0, filter = 0;
   String last = '', region = 'cn';
   bool deep = false, busy = false, online = true, scanning = false;
+  int reading = 0, otherLocal = 0;
+  bool capped = false;
   Directory? root;
   Catalog? searcher;
   void redraw() {
@@ -205,7 +208,7 @@ class _HomeState extends State<Home> {
   }
 
   String fileOs(String n) => switch (n.split('.').last.toLowerCase()) {
-    'apk' || 'xapk' || 'apks' => 'Android',
+    'apk' || 'xapk' || 'apks' || 'apkm' => 'Android',
     'ipa' => 'iOS',
     'exe' || 'msi' || 'msix' || 'msixbundle' => 'Windows',
     _ => '压缩包',
@@ -220,7 +223,7 @@ class _HomeState extends State<Home> {
     for (final f in files) {
       final n = f.uri.pathSegments.last;
       if (!RegExp(
-        r'\.(apk|apks|xapk|ipa|msi|msix|msixbundle|zip|exe)$',
+        r'\.(apk|apks|apkm|xapk|ipa|msi|msix|msixbundle|zip|exe)$',
         caseSensitive: false,
       ).hasMatch(n))
         continue;
@@ -239,30 +242,93 @@ class _HomeState extends State<Home> {
     saved
       ..clear()
       ..addAll(found);
+    updateLocal();
+    unawaited(enrich(saved, const {}));
+  }
+
+  void updateLocal() {
+    if (last.isNotEmpty) collectLocal(Query(last));
     redraw();
+  }
+
+  Future<void> enrich(List<Hit> items, Map<String, int> sizes) async {
+    if (!mounted || items.isEmpty) return;
+    final snapshot = items.toList();
+    reading++;
+    redraw();
+    try {
+      for (int i = 0; i < snapshot.length; i++) {
+        final h = snapshot[i];
+        if (!mounted || i >= items.length || !identical(items[i], h)) break;
+        if (!RegExp(r'\.(exe|apk)$', caseSensitive: false).hasMatch(h.name))
+          continue;
+        final fields = await probePackage(
+          h.name,
+          h.url,
+          length: sizes[h.url],
+          provider: !h.url.startsWith('content://')
+              ? null
+              : (offset, length) async {
+                  final data = await ch
+                      .invokeMethod<Uint8List>('slice', {
+                        'id': h.url,
+                        'offset': offset,
+                        'length': length,
+                      })
+                      .timeout(const Duration(seconds: 4));
+                  if (data == null) throw const FileSystemException();
+                  return data;
+                },
+        );
+        if (!mounted || i >= items.length || !identical(items[i], h)) break;
+        if (fields.isEmpty) continue;
+        items[i] = Hit(
+          h.name,
+          h.source,
+          h.os,
+          h.url,
+          detail: [
+            fields.join(' · '),
+            h.detail,
+          ].where((s) => s.isNotEmpty).join('\n'),
+          score: h.score,
+          local: true,
+        );
+        if (i % 10 == 0) updateLocal();
+      }
+    } finally {
+      reading--;
+      if (mounted) updateLocal();
+    }
   }
 
   Future<void> pick() async {
     if (scanning) return;
     setState(() => scanning = true);
     final list = await native<List>('pick');
+    if (!mounted) return;
     if (list != null) {
+      final sizes = <String, int>{};
       local.clear();
       for (final m in list) {
+        final size = int.tryParse(txt(m['size']));
+        if (size != null) sizes[m['id']] = size;
         local.add(
           Hit(
             m['name'],
             '授权目录',
             fileOs(m['name']),
             m['id'],
-            detail: '系统文件选择器',
+            detail: txt(m['folder']),
             local: true,
             score: 0,
           ),
         );
       }
-      msg('找到 ${local.length} 个候选文件');
-      if (last.isNotEmpty) collectLocal(Query(last));
+      capped = local.length >= 500;
+      msg(capped ? '已列出 500 个文件，可选更小的文件夹继续查找' : '找到 ${local.length} 个候选文件');
+      updateLocal();
+      unawaited(enrich(local, sizes));
     }
     scanning = false;
     redraw();
@@ -270,10 +336,14 @@ class _HomeState extends State<Home> {
 
   void collectLocal(Query q) {
     results.removeWhere((_, h) => h.local);
+    otherLocal = 0;
     for (final h in [...local, ...installed, ...saved]) {
-      if ((os == '全部' || os == h.os || h.os == '压缩包') &&
-          q.matches('${h.name} ${h.detail}'))
+      if (!q.localMatch(h)) continue;
+      if (os == '全部' || os == h.os || h.os == '压缩包') {
         results[h.key] = h;
+      } else {
+        otherLocal++;
+      }
     }
   }
 
@@ -814,7 +884,7 @@ class _HomeState extends State<Home> {
                   decoration: InputDecoration(
                     counterText: '',
                     prefixIcon: const Icon(Icons.search_rounded, color: muted),
-                    hintText: '软件名或项目名',
+                    hintText: '软件名、包名或文件名',
                     hintStyle: const TextStyle(fontSize: 15, color: muted),
                     contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     suffixIcon: input.text.isEmpty
@@ -939,6 +1009,18 @@ class _HomeState extends State<Home> {
           label('仅在发起搜索时查询公开来源。第三方线索需自行核对，下载不会自动安装。', color: muted, size: 12),
         ] else ...[
           heading('“$last”', caption: '${results.length} 条结果'),
+          if (reading > 0) label('正在识别本机安装包…', color: muted, size: 13),
+          if (capped) label('目录已达 500 个文件，可选择更小的子目录。', color: amber, size: 13),
+          if (otherLocal > 0)
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  tab = 1;
+                  localInput.text = last;
+                });
+              },
+              child: Text('还有 $otherLocal 条其他平台的本机结果，查看本机文件'),
+            ),
           choose(
             filters,
             filters[filter],
@@ -972,7 +1054,9 @@ class _HomeState extends State<Home> {
           if (list.isEmpty)
             card(
               label(
-                busy ? '正在查询可用来源…' : '当前分类没有结果。可以切换平台、试试英文名或查看来源状态。',
+                busy || reading > 0
+                    ? '正在查询可用来源…'
+                    : '当前分类没有结果。查找改名的安装包时，请到「本机」选择含应用名称的上级文件夹。',
                 color: muted,
               ),
             ),
@@ -1000,9 +1084,11 @@ class _HomeState extends State<Home> {
 
   Widget filesPage() {
     final q = Query(localInput.text.trim());
-    final visible = [...saved, ...local, ...installed]
-        .where((h) => q.raw.isEmpty || q.matches('${h.name} ${h.detail}'))
-        .toList();
+    final visible = [
+      ...saved,
+      ...local,
+      ...installed,
+    ].where((h) => q.raw.isEmpty || q.localMatch(h)).toList();
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 17),
       itemCount: visible.length + 1,
@@ -1027,10 +1113,13 @@ class _HomeState extends State<Home> {
                 ),
                 gap(),
                 label(
-                  '本次授权范围内最多列出 500 个文件。${Platform.isIOS ? 'iOS 不允许枚举所有已装应用。' : '点选可见应用可导出安装文件。'}',
+                  '支持按文件名、上级目录、APK 包名和 EXE 产品信息搜索。在本机读取文件信息，最多列出 500 个文件。${Platform.isIOS ? 'iOS 不允许枚举所有已装应用。' : '点选可见应用可导出安装文件。'}',
                   color: muted,
                   size: 13,
                 ),
+                if (reading > 0) label('正在识别安装包…', color: muted, size: 13),
+                if (capped)
+                  label('已达文件上限，找不到时请选更小的子目录。', color: amber, size: 13),
                 heading('本机结果', caption: '${visible.length} 项'),
               ],
             ),

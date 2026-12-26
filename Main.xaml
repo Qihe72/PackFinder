@@ -61,7 +61,7 @@
     <Button DockPanel.Dock="Right" x:Name="Go" Content="搜索" Style="{StaticResource Primary}" Width="94" Height="41" FontSize="15"/>
     <Button DockPanel.Dock="Right" x:Name="Clear" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" Background="White" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="清空"/>
     <Grid>
-     <TextBlock x:Name="Hint" Text="输入软件名、英文别名或软件包 ID" Foreground="#8493A9" FontSize="16" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Hint" Text="输入软件名、安装包文件名或包 ID" Foreground="#8493A9" FontSize="16" VerticalAlignment="Center"/>
      <TextBox x:Name="QueryBox" BorderThickness="0" Background="Transparent" FontSize="17" VerticalContentAlignment="Center" Foreground="#152941" MaxLength="110"/>
     </Grid>
    </DockPanel>

@@ -227,13 +227,17 @@ public class Shell {
             Text(query==null?"搜索范围":"本次查询",18,"#192C45",true);
             if(query==null){
                 Text("按 Enter 搜索，点选结果查看详情。",13,"#637793",false,6);Line();
-                Heading("本地安装包",mode==2?folder:mode==1?"遍历本机固定磁盘，跳过系统和缓存目录。":"先查下载目录、桌面和常见的软件目录。Everything 运行时也会查询其索引。");
+                Heading("本地安装包",mode==2?folder:mode==1?"遍历本机固定磁盘，跳过系统和缓存目录。":"查下载目录、桌面和常用软件目录。也会查看上级文件夹、EXE 产品信息及 APK 包名。");
                 Heading("已安装应用","查看本机版本，与 WinGet 收录的版本对比。");
                 Heading("在线软件包","查看来源、复制安装包直链，或只下载到指定文件夹。");
                 Line();Text("关闭「查询 WinGet」可以离线查找。",12,"#556B88",false,12);
             }else{
                 Heading(query.Raw,query.Online!=query.Raw?"WinGet 查询名  "+query.Online:"");Text(scanStatus,13,"#62748B",false,12);Text(netStatus);Text(listStatus);
-                if(pending==0)ActionButton("重新搜索",Start);
+                if(pending==0){
+                    Text("文件被改名或在其他位置？选中包含应用名称的上级文件夹，再按应用名或文件名查找。",13,"#62748B",false,10);
+                    ActionButton("选择搜索范围",ChooseScope);
+                    ActionButton("重新搜索",Start);
+                }
             }
             return;
         }

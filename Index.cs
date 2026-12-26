@@ -48,12 +48,13 @@ class Index:NativeWindow {
         var client=new Index();
         try{
             client.CreateHandle(new CreateParams{Parent=new IntPtr(-3)});
-            string query="file: ext:exe;msi;msix;msixbundle;appx;appxbundle;msu;zip;7z;rar <"+
+            string query="file: ext:"+Engine.SearchExtensions+" <"+
                 String.Join("|",q.Terms.Concat(new[]{q.Raw}).Select(t=>"\""+t+"\""))+">";
             byte[] words=Encoding.Unicode.GetBytes(query+"\0");
             var cp=new Copy{Id=(IntPtr)2,Size=words.Length+20,Buffer=Marshal.AllocHGlobal(words.Length+20)};
             try{
-                Marshal.Copy(new int[]{(int)client.Handle.ToInt64(),Reply,0,0,1500},0,cp.Buffer,5);
+                // EVERYTHING_IPC_MATCHPATH includes application folders above setup.exe.
+                Marshal.Copy(new int[]{(int)client.Handle.ToInt64(),Reply,4,0,1500},0,cp.Buffer,5);
                 Marshal.Copy(words,0,IntPtr.Add(cp.Buffer,20),words.Length);
                 IntPtr ok;
                 if(SendMessageTimeout(hwnd,74,client.Handle,ref cp,2,800,out ok)==IntPtr.Zero)return null;

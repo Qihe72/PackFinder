@@ -58,7 +58,7 @@ import UniformTypeIdentifiers
     access?.stopAccessingSecurityScopedResource(); access=dir
     DispatchQueue.global(qos:.userInitiated).async {
       var items = [String:URL]()
-      let ext:Set<String> = ["ipa","apk","apks","xapk","exe","msi","msix","msixbundle","zip"]
+      let ext:Set<String> = ["ipa","apk","apks","apkm","xapk","exe","msi","msix","msixbundle","zip"]
       if let iterator = FileManager.default.enumerator(at:dir,includingPropertiesForKeys:[.isRegularFileKey],options:[.skipsHiddenFiles,.skipsPackageDescendants]){
         for case let u as URL in iterator where ext.contains(u.pathExtension.lowercased()){
           if (try? u.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile) == true { items[u.path]=u }
@@ -68,7 +68,11 @@ import UniformTypeIdentifiers
       let found = items
       DispatchQueue.main.async {
         self.allowed=found
-        self.pending?(found.values.map { ["name":$0.lastPathComponent,"id":$0.path,"version":""] })
+        let start = max(0,dir.pathComponents.count-1)
+        self.pending?(found.values.map { file -> [String:String] in
+          let parent = file.deletingLastPathComponent().pathComponents.dropFirst(start)
+          return ["name":file.lastPathComponent,"id":file.path,"version":"","folder":parent.joined(separator:"/")]
+        })
         self.pending=nil
       }
     }

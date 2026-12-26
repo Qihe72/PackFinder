@@ -20,6 +20,13 @@ bool https(String u) {
 // aliases, homepage, Google Play, WinGet, GitHub
 const entries = [
   [
+    'PackFinder|寻包',
+    'https://github.com/Qihe72/PackFinder',
+    '',
+    '',
+    'Qihe72/PackFinder',
+  ],
+  [
     'WeChat|微信|Weixin|腾讯微信',
     'https://weixin.qq.com/',
     'com.tencent.mm',
@@ -229,9 +236,34 @@ class Query {
     raw,
     entry[2],
     entry[3],
+    if (norm(raw) == '腾讯') 'Tencent',
+    if (norm(raw) == 'tencent') '腾讯',
+    if (keyword == 'PackFinder') 'cn.packfinder.packfinder',
   ].where((x) => norm(x).isNotEmpty).map(norm).toSet();
-  Query(this.raw);
+  Query(String input) : raw = input.trim().replaceFirst(RegExp(r'[\\/]+$'), '');
   bool matches(String title) => names.any(norm(title).contains);
+  static const inboxes = {
+    'wechat files',
+    'xwechat_files',
+    'tencent files',
+    'filerecv',
+    'qqfile_recv',
+    'filestorage',
+    'wechatdownload',
+    '微信下载',
+    'qq下载',
+    'baidunetdiskdownload',
+    'thunderdownload',
+    '迅雷下载',
+  };
+  bool localMatch(Hit h) =>
+      matches(h.name) ||
+      h.detail
+          .split(RegExp(r'[/\n·]'))
+          .any(
+            (part) =>
+                !inboxes.contains(part.trim().toLowerCase()) && matches(part),
+          );
 }
 
 class Hit {

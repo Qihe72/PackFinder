@@ -53,9 +53,50 @@ class Checks {
         Check(dialog.Complete&&dialog.Job.Resumed>0&&primary.Content.ToString()=="定位安装包","resume and locate button");
         Snap(dialog.View,"complete");dialog.View.Close();
     }
+    static void Lookup(string apk){
+        var tmp=Directory.CreateDirectory(Path.Combine("lookup-tests",Guid.NewGuid().ToString("N"))).FullName;
+        var ct=CancellationToken.None;
+        Func<string,Entry[]> search=term=>{
+            string message;
+            return Engine.Scan(new Query(term),2,tmp,ct,rows=>{},out message).ToArray();
+        };
+        foreach(var relative in new[]{@"WeChat\安装包\4.0\x64\setup.exe",@"微信电脑版\2026\win\release\install.exe",
+            @"微信\win\uninstall.exe",@"微信\readme.exe",@"Other\win\setup.exe",@"Other\win\install.exe",
+            @"xwechat_files\account\msg\file\2026\setup.exe",@"Tencent Files\123\FileRecv\install.exe",
+            @"QQ\store\4\base1.apk",@"QQ\store\5\BASE1.APK",@"Other\win\broken.apk",@"Other\win\setup.exe.part"}){
+            string path=Path.Combine(tmp,relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path,"Incomplete file");
+        }
+        var meta=Path.Combine(tmp,"Tencentsetup.exe");
+        File.Copy(typeof(Checks).Assembly.Location,meta);
+        Check(search("腾讯").Any(x=>x.Target==meta)&&search("tencentsetup.exe").Single().Target==meta,"Tencent filename and vendor alias");
+        Check(search("寻包").Single().Target==meta&&search("PackFinder").Single().Note.Contains("文件信息"),"renamed PE product, no filename match");
+        var wechat=search("微信");
+        Check(wechat.Length==2&&wechat.All(x=>x.Guess&&x.Note.Contains("上级目录")),"multiple ancestors, no uninstall, sibling or vendor-only guesses");
+        Check(search("Weixin").Length==2&&search("install.exe").Length==3,"alias, generic file and same names in different paths");
+        Check(search("腾讯").Length==1,"messaging download folders do not imply publisher");
+        File.WriteAllText(meta,"ordinary setup");
+        Check(search("寻包").Length==0,"replaced file invalidates metadata");
+        Check(search("QQ").Length==2&&search("base1.apk").Length==2,"directory fallback for APK, duplicate names");
+        Check(search("broken.apk").Length==1&&search("no-such-app").Length==0,"bad package still matches by name");
+        string label;
+        Check(Engine.Scan(new Query("微信"),2,Path.Combine(tmp,"WeChat"),ct,r=>{},out label).Count==1,"selected directory itself included");
+        var source=new CancellationTokenSource();source.Cancel();
+        try{Engine.Scan(new Query("微信"),2,tmp,source.Token,r=>{},out label);throw new Exception("scan ignored cancellation");}
+        catch(OperationCanceledException){Check(true,"cancelled search");}
+        if(apk!=null){
+            string path=Path.Combine(tmp,"base1.apk");
+            File.Copy(apk,path);
+            var r=search("cn.packfinder.packfinder").Single();
+            Check(r.Target==path&&r.Note.Contains("寻包")&&r.Version!=""&&search("寻包").Any(x=>x.Target==path),"renamed real APK by id and app label");
+        }
+    }
     [STAThread] static int Main(string[] args){
         try{
+            string apk=args.Length>1&&args[0]=="lookup"?Path.GetFullPath(args[1]):null;
             Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
+            if(args.Length>0&&args[0]=="lookup"){Lookup(apk);return 0;}
             if(args.Length>0&&args[0]=="transfer"){TransferTests.Run(args.Length>1&&args[1]=="live");return 0;}
             var token=CancellationToken.None;
             var q=new Query("微信");

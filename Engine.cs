@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("PackFinder")]
 [assembly: System.Reflection.AssemblyTitle("寻包 · PackFinder")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
 
 namespace PackFinder {
 public class Entry {
@@ -31,6 +31,7 @@ public class Query {
     // First field is the WinGet query. Other fields are local names and search aliases.
     const string Groups=@"PackFinder|寻包
 CC Switch|CC-Switch|CCSwitch
+Tencent|腾讯
 WeChat|微信|Weixin|微信电脑版|微信PC版|腾讯微信|WeChatSetup|WeChatWin
 WeCom|企业微信|WXWork
 QQ|腾讯QQ|QQNT
@@ -85,7 +86,7 @@ Lenovo.LegionZone|拯救者领域";
     public string Raw, Online;
     public string[] Terms;
     public Query(string input) {
-        Raw=input.Trim();
+        Raw=input.Trim().TrimEnd('\\','/');
         var group=Groups.Split('\n').Select(g=>g.Trim().Split('|')).FirstOrDefault(g=>g.Any(t=>Norm(t)==Norm(Raw)));
         Online=group==null?Raw:group[0];
         Terms=(group??new[]{Raw}).Concat(new[]{Raw}).Select(Norm).Where(x=>x.Length>0).Distinct().ToArray();
@@ -97,7 +98,9 @@ Lenovo.LegionZone|拯救者领域";
 public static class Engine {
     public static string Downloads {
         get{
-            var p=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders","{374DE290-123F-4565-9164-39C4925E467B}",null) as string;
+            string p=null;
+            try{p=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders","{374DE290-123F-4565-9164-39C4925E467B}",null) as string;}
+            catch(System.Security.SecurityException){}catch(UnauthorizedAccessException){}catch(IOException){}
             return String.IsNullOrEmpty(p)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"):Environment.ExpandEnvironmentVariables(p);
         }
     }
@@ -110,7 +113,7 @@ public static class Engine {
         if(!Regex.IsMatch(e.Target,@"^[\w][\w+.-]*$")) throw new Exception("软件包标识不完整，请按全名重搜。");
         return verb+" --id "+Quote(e.Target)+" --exact --source winget";
     }
-    public static string Run(string args,CancellationToken ct,int seconds=32) {
+    public static string Run(string args,CancellationToken ct,int seconds=75) {
         ct.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo(Winget,args+" --disable-interactivity"){
             UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true,CreateNoWindow=true,
@@ -238,6 +241,8 @@ public static class Engine {
         var items=new List<Entry>();
         foreach(var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine})
         foreach(var view in new[]{RegistryView.Registry64,RegistryView.Registry32}){
+            ct.ThrowIfCancellationRequested();
+            try{
             using(var root=RegistryKey.OpenBaseKey(hive,view))
             using(var list=root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")){
                 if(list==null)continue;
@@ -254,43 +259,107 @@ public static class Engine {
                             bool launch=exe!=null && String.Equals(exe,CleanPath(icon),StringComparison.OrdinalIgnoreCase) && q.Match(Path.GetFileNameWithoutExtension(exe)) && !Setup.IsMatch(Path.GetFileName(exe));
                             items.Add(new Entry{Type="已装",Name=name,Version=v,Vendor=Value(reg,"Publisher"),Key="r:"+name+"|"+v,Target=loc??"Windows 应用列表",ProgramFile=exe,Launch=launch?exe:null,Rank=q.Score(name),Site=Web(Value(reg,"URLInfoAbout"))});
                         }
-                    }catch(Exception){}
+                    }catch(OperationCanceledException){throw;}catch(Exception){}
                 }
             }
+            }catch(System.Security.SecurityException){}catch(UnauthorizedAccessException){}catch(IOException){}
         }
         return items.GroupBy(x=>x.Key).Select(g=>g.OrderByDescending(x=>x.ProgramFile!=null).First()).ToList();
     }
     public static readonly Regex Setup=new Regex(@"setup|install|安装|bootstrap|offline|webstub|(?:^|[_. -])(?:win(?:dows)?|x64|x86|arm64|amd64)(?:[_. -]|\d|$)|\d+\.\d+",RegexOptions.IgnoreCase);
     static readonly Regex Excluded=new Regex(@"^unins|uninstall|卸载|^remove|crashpad|crashreport|elevat(or|ion)|update_service|^update\.exe|helper\.exe|^maintenancetool",RegexOptions.IgnoreCase);
-    static readonly HashSet<string> Extensions=new HashSet<string>(".exe .msi .msix .msixbundle .appx .appxbundle .msu .zip .7z .rar".Split(' '));
+    internal const string SearchExtensions="exe;msi;msix;msixbundle;appx;appxbundle;msu;zip;7z;rar;apk;apks;xapk;apkm;ipa";
+    static readonly HashSet<string> Extensions=new HashSet<string>(SearchExtensions.Split(';').Select(x=>"."+x),StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> Ignore=new HashSet<string>(@"Windows|WindowsApps|System Volume Information|$Recycle.Bin|$WinREAgent|Recovery|ProgramData|AppData|node_modules|.git|.svn|WinSxS|InstallerCache|Microsoft VS Code|.nuget|.cache|.codex|.vscode".Split('|'),StringComparer.OrdinalIgnoreCase);
     static readonly string[] Common={"Downloads","Download","下载","安装包","软件下载","软件","软件安装包","软件备份","Tools","Software","Packages","Installers","BaiduNetdiskDownload","ThunderDownload","迅雷下载"};
+    internal static string FolderMatch(string dir,Query q,string root){
+        while(!String.IsNullOrEmpty(dir)){
+            string component=Path.GetFileName(dir);
+            if(String.IsNullOrEmpty(component)||SharedInbox.Contains(component))break;
+            if(q.Match(component))return component;
+            if(String.Equals(dir,root,StringComparison.OrdinalIgnoreCase)||
+                String.Equals(dir,Profile,StringComparison.OrdinalIgnoreCase))break;
+            dir=Path.GetDirectoryName(dir);
+        }
+        return null;
+    }
+    static readonly string Profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    static readonly HashSet<string> SharedInbox=new HashSet<string>(new[]{
+        "WeChat Files","xwechat_files","Tencent Files","FileRecv","QQfile_recv","FileStorage",
+        "WeChatDownload","QQ下载","微信下载","BaiduNetdiskDownload","ThunderDownload","迅雷下载"
+    },StringComparer.OrdinalIgnoreCase);
+    // Cache metadata only. Matching and directory evidence are always query-specific.
+    sealed class Properties {
+        internal long Size,Written;
+        internal string Version="",Company="",Description="",Info="";
+        internal string[] Fields=new string[0];
+    }
+    static readonly Dictionary<string,Properties> Cache=new Dictionary<string,Properties>(StringComparer.OrdinalIgnoreCase);
+    static Properties ReadProperties(FileInfo file,string ext){
+        Properties m;
+        string path=file.FullName;
+        long size=file.Length,stamp=file.LastWriteTimeUtc.Ticks;
+        lock(Cache){
+            if(Cache.TryGetValue(path,out m)&&m.Size==size&&m.Written==stamp)return m;
+        }
+        m=new Properties{Size=size,Written=stamp};
+        if(ext==".exe"){
+            try{
+                var meta=FileVersionInfo.GetVersionInfo(path);
+                m.Version=meta.ProductVersion??meta.FileVersion??"";
+                m.Company=meta.CompanyName??"";
+                m.Description=meta.FileDescription??"";
+                m.Fields=new[]{meta.ProductName,m.Description,meta.OriginalFilename,meta.InternalName,m.Company};
+                m.Info=String.Join(" · ",m.Fields.Take(2).Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct());
+            }catch(IOException){return m;}catch(System.ComponentModel.Win32Exception){return m;}catch(ArgumentException){return m;}
+        }else{
+            var apk=ApkInfo.Read(path);
+            if(apk==null)return m;
+            m.Version=apk.Version;m.Info=apk.Title;m.Fields=apk.Fields;
+        }
+        lock(Cache){
+            if(Cache.Count>=4096)Cache.Clear();
+            Cache[path]=m;
+        }
+        return m;
+    }
     public static Entry Local(string path, Query q,bool broad){
+        return Local(path,q,broad,FolderMatch(Path.GetDirectoryName(path),q,null));
+    }
+    static Entry Local(string path, Query q,bool broad,string folder){
         string name=Path.GetFileName(path),ext=Path.GetExtension(name).ToLowerInvariant();
         if(!Extensions.Contains(ext)||Excluded.IsMatch(name))return null;
         bool inName=q.Match(name);
-        if(!inName && !(Setup.IsMatch(name)||ext.StartsWith(".ms")||ext.StartsWith(".app")))return null;
-        if(!inName && !q.Match(Path.GetFileName(Path.GetDirectoryName(path))))return null;
+        bool archive=ext==".zip"||ext==".7z"||ext==".rar";
+        bool installer=ext==".exe" && Setup.IsMatch(name);
+        bool byFolder=folder!=null && (installer || ext!=".exe" && !archive);
+        if(!inName && !byFolder && ext!=".apk" && !(ext==".exe" && (installer || !broad)))return null;
         try{
             var f=new FileInfo(path);
             if(!f.Exists||f.Length==0||(f.Attributes & (FileAttributes.Offline|FileAttributes.ReparsePoint))!=0)return null;
-            string ver="",company="",desc="";
-            if(ext==".exe"){
-                var meta=FileVersionInfo.GetVersionInfo(path);
-                ver=meta.ProductVersion??meta.FileVersion??"";company=meta.CompanyName;
-                desc=meta.FileDescription??"";
+            string ver="",company="",desc="",info="",evidence=null;
+            if(ext==".exe"||ext==".apk"){
+                var meta=ReadProperties(f,ext);
+                desc=meta.Description;company=meta.Company;ver=meta.Version;info=meta.Info;
                 if(Excluded.IsMatch(desc))return null;
+                evidence=meta.Fields.FirstOrDefault(x=>!String.IsNullOrWhiteSpace(x)&&q.Match(x));
             }
+            if(!inName && !byFolder && evidence==null)return null;
             bool fromName=false;
             if(String.IsNullOrWhiteSpace(ver)){
                 var versionInName=Regex.Match(name,@"(?<!\d)(\d{1,5}(?:\.\d{1,6}){1,4})(?!\d)");
                 if(versionInName.Success){ver=versionInName.Value;fromName=true;}
             }
-            bool archive=ext==".zip"||ext==".7z"||ext==".rar";
-            bool guess=archive || ext==".exe"&&!Setup.IsMatch(name)&&!Regex.IsMatch(desc,@"setup|install|安装",RegexOptions.IgnoreCase);
-            if(guess && broad && !archive && Regex.IsMatch(path,@"(?i)\\(Program Files( \(x86\))?|Apps|Programs)\\") )return null;
+            bool folderOnly=!inName && evidence==null;
+            bool guess=archive || folderOnly || ext==".exe"&&!installer&&!Regex.IsMatch(desc,@"setup|install|安装",RegexOptions.IgnoreCase);
+            if(guess && broad && ext==".exe" && !installer && Regex.IsMatch(path,@"(?i)\\(Program Files( \(x86\))?|Apps|Programs)\\") )return null;
+            string why=inName?"文件名匹配":folderOnly?"上级目录匹配「"+folder+"」，请核对文件":"文件信息匹配「"+evidence+"」";
+            if(info!="")why+=" · "+info;
+            if(archive)why+=" · 压缩包内容未验证";
+            else if(guess&&!folderOnly)why+=" · 可能是普通程序，请核对文件";
+            if(fromName)why+=" · 版本来自文件名";
             return new Entry{Type="本地",Target=path,Name=name,Key="l:"+path,Version=ver,Vendor=company,Bytes=f.Length,
-                Rank=(guess?6:0)+q.Score(Path.GetFileNameWithoutExtension(name)),Guess=guess,Note=(archive?"压缩包，内容未验证":guess?"可能是普通程序，请核对文件":"根据文件类型或名称识别")+(fromName?" · 版本来自文件名":"")};
+                Rank=folderOnly?5:(guess?6:0)+(inName?Math.Min(q.Score(name),q.Score(Path.GetFileNameWithoutExtension(name))):2),Guess=guess,Note=why};
         }catch(Exception){return null;}
     }
     static IEnumerable<string> Safe(string dir,bool files){
@@ -299,14 +368,50 @@ public static class Engine {
     public static List<Entry> Scan(Query q,int mode,string custom,CancellationToken ct,Action<List<Entry>> emit,out string label){
         var found=new List<Entry>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visited=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        int dot=q.Raw.LastIndexOf('.');
+        string fileQuery=dot>=0&&Extensions.Contains(q.Raw.Substring(dot))?q.Raw.Substring(dot):null;
+        string boundary=mode==2&&!String.IsNullOrEmpty(custom)?Path.GetFullPath(custom).TrimEnd('\\','/'):null;
+        string previousDir=null,match=null;
+        var deferred=new List<string>();
+        var timer=Stopwatch.StartNew();
+        Action<Entry> publish=item=>{
+            if(item==null||found.Count>=200)return;
+            found.Add(item);
+            if(found.Count==1||timer.ElapsedMilliseconds>=140||found.Count%20==0){
+                emit(found.ToList());timer.Restart();
+            }
+        };
+        Action flush=()=>{
+            if(deferred.Count==0)return;
+            if(found.Count>0)emit(found.ToList());
+            // Read in parallel but only publish on the caller's thread.
+            var candidates=deferred.AsParallel().WithDegreeOfParallelism(3).WithCancellation(ct)
+                .WithMergeOptions(ParallelMergeOptions.NotBuffered).Select(path=>Local(path,q,mode==1,null));
+            foreach(var item in candidates){
+                publish(item);
+                if(found.Count>=200)break;
+            }
+            deferred.Clear();
+        };
         Action<string,bool> add=(p,broad)=>{
-            if(!q.Match(Path.GetFileName(p)) && !q.Match(Path.GetFileName(Path.GetDirectoryName(p))))return;
+            if(fileQuery!=null&&(!p.EndsWith(fileQuery,StringComparison.OrdinalIgnoreCase)||!q.Match(Path.GetFileName(p))))return;
+            string dir=Path.GetDirectoryName(p);
+            if(dir!=previousDir){match=FolderMatch(dir,q,boundary);previousDir=dir;}
             if(!seen.Add(p))return;
-            var item=Local(p,q,broad);
-            if(item!=null){found.Add(item);if(found.Count==1||found.Count%10==0)emit(found.ToList());}
+            string ext=Path.GetExtension(p),file=Path.GetFileName(p);
+            if(match==null&&!q.Match(file)){
+                if(ext.Equals(".apk",StringComparison.OrdinalIgnoreCase)||
+                    (ext.Equals(".exe",StringComparison.OrdinalIgnoreCase)&&(!broad||Setup.IsMatch(file)))){
+                    deferred.Add(p);
+                    if(mode==1&&deferred.Count>=192)flush();
+                }
+                return;
+            }
+            publish(Local(p,q,broad,match));
         };
         var dirs=new Queue<Tuple<string,int>>();
         Action<string,int> push=(d,n)=>{if(!String.IsNullOrEmpty(d)&&Directory.Exists(d))dirs.Enqueue(Tuple.Create(d,n));};
+        string downloadRoot=null;
         if(mode==2)push(custom,100);
         else {
             string own=typeof(Engine).Assembly.Location;
@@ -319,9 +424,22 @@ public static class Engine {
                 }
             }
             string dl=Downloads;
-            push(dl,dl==Path.GetPathRoot(dl)?1:12);
+            if(dl==Path.GetPathRoot(dl))downloadRoot=dl;
+            push(dl,downloadRoot!=null?1:12);
             push(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),10);
             push(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),8);
+            var docs=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if(!String.IsNullOrEmpty(docs)){
+                foreach(var folder in new[]{"Downloads","安装包"})push(Path.Combine(docs,folder),12);
+                // Search received files without walking chat databases, thumbnails or media caches.
+                foreach(var app in new[]{"WeChat Files","xwechat_files","Tencent Files"}){
+                    foreach(var account in Safe(Path.Combine(docs,app),false)){
+                        ct.ThrowIfCancellationRequested();
+                        try{if((File.GetAttributes(account)&FileAttributes.ReparsePoint)!=0)continue;}catch{continue;}
+                        foreach(var sub in new[]{@"FileStorage\File",@"msg\file","FileRecv"})push(Path.Combine(account,sub),12);
+                    }
+                }
+            }
             foreach(var disk in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed&&d.IsReady)){
                 foreach(var name in Common)push(Path.Combine(disk.Name,name),12);
                 if(mode==1)push(disk.Name,100);
@@ -340,14 +458,22 @@ public static class Engine {
             visited[d]=depth;
             foreach(var f in Safe(d,true)){
                 ct.ThrowIfCancellationRequested();
-                if(Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))add(f,mode==1);
+                if(Extensions.Contains(Path.GetExtension(f)))add(f,mode==1);
                 if(found.Count>=200)break;
             }
-            if(depth>0)foreach(var sub in Safe(d,false)){
-                if(Ignore.Contains(Path.GetFileName(sub)))continue;
-                try{if((File.GetAttributes(sub)&FileAttributes.ReparsePoint)==0)dirs.Enqueue(Tuple.Create(sub,depth-1));}catch{}
+            bool rootOrChild=downloadRoot!=null && (d==downloadRoot||Path.GetDirectoryName(d)==downloadRoot);
+            if(depth>0||rootOrChild)foreach(var sub in Safe(d,false)){
+                ct.ThrowIfCancellationRequested();
+                string name=Path.GetFileName(sub);
+                if(Ignore.Contains(name))continue;
+                int next=depth-1;
+                if(rootOrChild && (q.Match(name)||Common.Contains(name,StringComparer.OrdinalIgnoreCase)))next=Math.Max(next,12);
+                if(next<0)continue;
+                try{if((File.GetAttributes(sub)&FileAttributes.ReparsePoint)==0)dirs.Enqueue(Tuple.Create(sub,next));}catch{}
             }
         }
+        if(found.Count<200)flush();
+        ct.ThrowIfCancellationRequested();
         label=(indexed?"Everything + ":"")+(mode==2?"指定目录":mode==1?"固定磁盘":"常用目录")+(found.Count>=200?" · 已达 200 条":"");
         return found;
     }

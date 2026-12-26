@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.os.ParcelFileDescriptor;
 import androidx.core.content.FileProvider;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
@@ -62,24 +63,54 @@ public class MainActivity extends FlutterActivity {
   }
   private List<Map<String,String>> scan(Uri tree){
     List<Map<String,String>> rows=new ArrayList<>();
-    ArrayDeque<String> dirs=new ArrayDeque<>();dirs.add(DocumentsContract.getTreeDocumentId(tree));
+    String rootId=DocumentsContract.getTreeDocumentId(tree),title="";
+    try(Cursor top=getContentResolver().query(DocumentsContract.buildDocumentUriUsingTree(tree,rootId),
+        new String[]{Document.COLUMN_DISPLAY_NAME},null,null,null)){
+      if(top!=null&&top.moveToFirst()&&!top.isNull(0))title=top.getString(0);
+    }catch(Exception ignored){}
+    Map<String,String> folders=new HashMap<>();folders.put(rootId,title);
+    ArrayDeque<String> dirs=new ArrayDeque<>();dirs.add(rootId);
     Set<String> visited=new HashSet<>();
+    Set<String> selected=new HashSet<>();
     while(!dirs.isEmpty()&&rows.size()<500&&visited.size()<1500){
       String id=dirs.remove();if(!visited.add(id))continue;
       Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
-      try(Cursor c=getContentResolver().query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null,null)){
+      try(Cursor c=getContentResolver().query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE},null,null,null)){
         if(c==null)continue;
         while(c.moveToNext()&&rows.size()<500){
           String key=c.getString(0),name=c.getString(1);
-          if(Document.MIME_TYPE_DIR.equals(c.getString(2)))dirs.add(key);
-          else if(name!=null&&name.matches("(?i).+\\.(apk|apks|xapk|ipa|zip|msi|msix|msixbundle|exe)$")){
+          if(key==null||name==null)continue;
+          if(Document.MIME_TYPE_DIR.equals(c.getString(2))){
+            if(!folders.containsKey(key)&&folders.size()<1500){
+              folders.put(key,folders.get(id)+"/"+name);dirs.add(key);
+            }
+          }else if(name.matches("(?i).+\\.(apk|apks|apkm|xapk|ipa|zip|msi|msix|msixbundle|exe)$")){
             String path=DocumentsContract.buildDocumentUriUsingTree(tree,key).toString();
-            accessible.add(path);rows.add(row(name,path,""));
+            if(!selected.add(path))continue;
+            Map<String,String> item=row(name,path,"");
+            item.put("folder",folders.get(id));
+            if(c.getColumnCount()>3&&!c.isNull(3))item.put("size",c.getString(3));
+            rows.add(item);
           }
         }
       }catch(Exception denied){if(visited.size()==1)throw new IllegalStateException(denied);}
     }
+    synchronized(accessible){accessible.clear();accessible.addAll(selected);}
     return rows;
+  }
+  // SAF providers can expose a non-seekable stream. Keep name/folder results in that case.
+  private byte[] slice(String id,long offset,int length)throws IOException{
+    if(!accessible.contains(id)||offset<0||length<0||length>8388608)throw new IOException();
+    ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(Uri.parse(id),"r");
+    if(fd==null)throw new IOException();
+    try(FileInputStream input=new ParcelFileDescriptor.AutoCloseInputStream(fd)){
+      if(length==0){
+        long size=input.getChannel().size();
+        return java.nio.ByteBuffer.allocate(8).putLong(size).array();
+      }
+      input.getChannel().position(offset);
+      byte[] data=new byte[length];new DataInputStream(input).readFully(data);return data;
+    }
   }
   @Override protected void onActivityResult(int code,int result,Intent data){
     super.onActivityResult(code,result,data);
@@ -118,6 +149,10 @@ public class MainActivity extends FlutterActivity {
           case "pick":
             if(waiting!=null){res.error("busy","文件选择器已打开",null);break;}
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),419);waiting=res;break;
+          case "slice":
+            String id=call.argument("id");
+            Number offset=call.argument("offset"),length=call.argument("length");
+            background(res,()->slice(id,offset.longValue(),length.intValue()));break;
           case "web":
             if(!arg.startsWith("https://"))throw new IOException();
             startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(arg)).addCategory(Intent.CATEGORY_BROWSABLE));res.success(null);break;
