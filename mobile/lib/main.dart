@@ -777,12 +777,7 @@ class _HomeState extends State<Home> {
                   ai.model = model.text.trim();
                   ai.key = key.text.trim();
                 });
-                if (last.isNotEmpty)
-                  search(
-                    plan?.explicitPlatform == true && !plan!.filename
-                        ? '${plan!.name} ${plan!.version}'
-                        : last,
-                  );
+                if (last.isNotEmpty) search(last);
               },
               child: const Text('应用设置'),
             ),
@@ -1013,8 +1008,13 @@ class _HomeState extends State<Home> {
         ),
         gap(),
         choose(platforms, os, (v) {
+          final current = plan;
+          if (current != null && current.filename && v != current.platform) {
+            msg('文件名按扩展名查找，清空搜索后可切换平台');
+            return;
+          }
           setState(() => os = v);
-          if (last.isNotEmpty) search(last);
+          if (last.isNotEmpty) search(current?.withoutPlatform ?? last);
         }),
         gap(),
         card(

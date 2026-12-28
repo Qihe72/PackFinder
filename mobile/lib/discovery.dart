@@ -12,6 +12,14 @@ class SearchPlan {
       explicitPlatform = false,
       filename = false;
   bool get offline => local || installed;
+  // Switching the platform must retain the offline, version and history constraints.
+  String get withoutPlatform => !explicitPlatform || filename
+      ? raw
+      : [
+          if (installed) '已安装' else if (local) '本地',
+          name,
+          if (version.isNotEmpty) version else if (history) '历史版本',
+        ].join(' ');
   String get display => query.entry[0]
       .split('|')
       .firstWhere(

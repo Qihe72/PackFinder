@@ -25,6 +25,16 @@ class Fixtures extends Catalog {
 }
 
 void main() {
+  test('manual platform changes keep version and local-only scope', () {
+    final a = SearchPlan('本地 Windows 微信 3.9', 'iOS');
+    final b = SearchPlan(a.withoutPlatform, 'Android');
+    expect(b.local, isTrue);
+    expect(b.platform, 'Android');
+    expect(b.version, '3.9');
+    expect(b.name, '微信');
+    expect(SearchPlan('已安装 Android 微信', 'iOS').withoutPlatform, '已安装 微信');
+    expect(SearchPlan('Android 微信 历史版本', 'iOS').withoutPlatform, '微信 历史版本');
+  });
   test('Chinese intent, platform and safe local search', () {
     final p = SearchPlan('微信安卓版 8.0', 'Windows');
     expect(p.platform, 'Android');
