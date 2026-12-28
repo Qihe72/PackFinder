@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
   private var pending: FlutterResult?
   private var access: URL?
+  private var selectedFile: URL?
+  private var selectingFile = false
   private var allowed = [String: URL]()
   private var channel: FlutterMethodChannel?
   private let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Packages", isDirectory: true)
@@ -33,15 +35,16 @@ import UniformTypeIdentifiers
       case "web":
         guard let url = URL(string: arg), url.scheme == "https" else { result(error); return }
         UIApplication.shared.open(url) { ok in if ok {result(nil)} else {result(error)} }
-      case "pick":
+      case "pick", "pickFile":
         guard let host = self.presenter, self.pending == nil else { result(error); return }
+        self.selectingFile = call.method == "pickFile"
         let picker: UIDocumentPickerViewController
-        if #available(iOS 14.0, *) { picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder]) }
-        else { picker = UIDocumentPickerViewController(documentTypes: ["public.folder"], in: .open) }
+        if #available(iOS 14.0, *) { picker = UIDocumentPickerViewController(forOpeningContentTypes: self.selectingFile ? [.data] : [.folder]) }
+        else { picker = UIDocumentPickerViewController(documentTypes: self.selectingFile ? ["public.data"] : ["public.folder"], in: .open) }
         self.pending = result; picker.delegate = self; host.present(picker, animated: true)
       case "share":
-        let u = self.allowed[arg] ?? URL(fileURLWithPath: arg)
-        guard let host = self.presenter, self.allowed[arg] != nil || u.deletingLastPathComponent().standardizedFileURL.path == self.folder.standardizedFileURL.path else {result(error);return}
+        let u = self.selectedFile?.path == arg ? self.selectedFile! : (self.allowed[arg] ?? URL(fileURLWithPath: arg))
+        guard let host = self.presenter, self.selectedFile?.path == arg || self.allowed[arg] != nil || u.deletingLastPathComponent().standardizedFileURL.path == self.folder.standardizedFileURL.path else {result(error);return}
         let panel = UIActivityViewController(activityItems: [u], applicationActivities: nil)
         panel.popoverPresentationController?.sourceView = host.view
         panel.popoverPresentationController?.sourceRect = CGRect(x:host.view.bounds.midX,y:host.view.bounds.midY,width:1,height:1)
@@ -53,7 +56,15 @@ import UniformTypeIdentifiers
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { pending?(nil); pending = nil }
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard let dir = urls.first, dir.startAccessingSecurityScopedResource() else {
-      pending?(FlutterError(code:"permission", message:"没有读取该文件夹的权限", details:nil));pending=nil;return
+      pending?(FlutterError(code:"permission", message:"没有读取所选项目的权限", details:nil));pending=nil;return
+    }
+    if selectingFile {
+      selectedFile?.stopAccessingSecurityScopedResource()
+      selectedFile = dir
+      let size = (try? dir.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      pending?(["name": dir.lastPathComponent, "id": dir.path, "size": String(size)])
+      pending = nil
+      return
     }
     access?.stopAccessingSecurityScopedResource(); access=dir
     DispatchQueue.global(qos:.userInitiated).async {

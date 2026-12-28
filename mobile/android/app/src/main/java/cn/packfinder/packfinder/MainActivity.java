@@ -19,6 +19,32 @@ public class MainActivity extends FlutterActivity {
   private MethodChannel.Result waiting;
   private File root;
   private File pendingSave;
+  private volatile String picked;
+  private boolean authorized(String id){return id.equals(picked)||accessible.contains(id);}
+  private Map<String,String> single(Uri uri)throws IOException{
+    if(!"content".equals(uri.getScheme()))throw new IOException();
+    String id=uri.toString();
+    Map<String,String> m=row("未知文件",id,"");
+    try(Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME,android.provider.OpenableColumns.SIZE},null,null,null)){
+      if(cursor!=null&&cursor.moveToFirst()){
+        if(!cursor.isNull(0))m.put("name",cursor.getString(0));
+        if(!cursor.isNull(1))m.put("size",cursor.getString(1));
+      }
+    }
+    picked=id;return m;
+  }
+  private String digest(String id)throws Exception{
+    if(!authorized(id))throw new IOException();
+    java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
+    try(InputStream stream=getContentResolver().openInputStream(Uri.parse(id))){
+      if(stream==null)throw new IOException();
+      byte[] data=new byte[131072];int n;
+      while((n=stream.read(data))!=-1)sha.update(data,0,n);
+    }
+    StringBuilder result=new StringBuilder();
+    for(byte b:sha.digest())result.append(String.format(Locale.ROOT,"%02x",b&255));
+    return result.toString();
+  }
   private final Set<String> accessible = Collections.synchronizedSet(new HashSet<>());
   private final Set<String> visible = Collections.synchronizedSet(new HashSet<>());
   private interface Job {Object run() throws Exception;}
@@ -100,7 +126,7 @@ public class MainActivity extends FlutterActivity {
   }
   // SAF providers can expose a non-seekable stream. Keep name/folder results in that case.
   private byte[] slice(String id,long offset,int length)throws IOException{
-    if(!accessible.contains(id)||offset<0||length<0||length>8388608)throw new IOException();
+    if(!authorized(id)||offset<0||length<0||length>8388608)throw new IOException();
     ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(Uri.parse(id),"r");
     if(fd==null)throw new IOException();
     try(FileInputStream input=new ParcelFileDescriptor.AutoCloseInputStream(fd)){
@@ -114,10 +140,11 @@ public class MainActivity extends FlutterActivity {
   }
   @Override protected void onActivityResult(int code,int result,Intent data){
     super.onActivityResult(code,result,data);
-    if((code!=419&&code!=420)||waiting==null)return;
+    if((code!=419&&code!=420&&code!=421)||waiting==null)return;
     MethodChannel.Result res=waiting;waiting=null;
     File toSave=pendingSave;pendingSave=null;
     if(result!=RESULT_OK||data==null||data.getData()==null){res.success(null);return;}
+    if(code==421){background(res,()->single(data.getData()));return;}
     if(code==420){
       background(res,()->{
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
@@ -146,6 +173,11 @@ public class MainActivity extends FlutterActivity {
             Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
               .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,original.getName().replaceFirst("^[a-f0-9]{8}-",""));
             startActivityForResult(create,420);pendingSave=original;waiting=res;break;
+          case "digest":background(res,()->digest(arg));break;
+          case "pickFile":
+            if(waiting!=null){res.error("busy","文件选择器已打开",null);break;}
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+              .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),421);waiting=res;break;
           case "pick":
             if(waiting!=null){res.error("busy","文件选择器已打开",null);break;}
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),419);waiting=res;break;
@@ -158,7 +190,7 @@ public class MainActivity extends FlutterActivity {
             startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(arg)).addCategory(Intent.CATEGORY_BROWSABLE));res.success(null);break;
           case "share":
             Uri uri;
-            if(accessible.contains(arg))uri=Uri.parse(arg);
+            if(authorized(arg))uri=Uri.parse(arg);
             else{
               File file=new File(arg).getCanonicalFile();
               if(!file.isFile()||!root.getCanonicalFile().equals(file.getParentFile()))throw new IOException();

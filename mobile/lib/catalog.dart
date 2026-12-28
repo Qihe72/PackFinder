@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:html/parser.dart' as html;
 import 'package:yaml/yaml.dart';
 
+part 'discovery.dart';
+
 const platforms = ['全部', 'Android', 'iOS', 'Windows'];
 String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s._\-()]'), '');
 String enc(String s) => Uri.encodeComponent(s);
@@ -217,6 +219,27 @@ const entries = [
     '',
     'beemdevelopment/Aegis',
   ],
+  [
+    'TencentMeeting|腾讯会议|WeMeet',
+    'https://meeting.tencent.com/',
+    'com.tencent.wemeet',
+    'Tencent.TencentMeeting',
+    '',
+  ],
+  [
+    'Microsoft.Edge|Edge|Microsoft Edge|微软浏览器',
+    'https://www.microsoft.com/edge/download',
+    'com.microsoft.emmx',
+    'Microsoft.Edge',
+    '',
+  ],
+  [
+    'Everything|文件搜索',
+    'https://www.voidtools.com/',
+    '',
+    'voidtools.Everything',
+    '',
+  ],
 ];
 
 class Query {
@@ -227,12 +250,15 @@ class Query {
       e[2],
       e[3],
       e[4],
+      if (e[0].startsWith('PackFinder|')) 'cn.packfinder.packfinder',
+      if (e[0].startsWith('WeChat|')) 'Tencent.WeChat',
     ].any((a) => a.isNotEmpty && norm(a) == norm(raw)),
     orElse: () => [raw, '', '', '', ''],
   );
   late final String keyword = entry[0].split('|').first;
   late final names = [
     ...entry[0].split('|'),
+    if (keyword == 'WeChat') 'Tencent.WeChat',
     raw,
     entry[2],
     entry[3],
@@ -268,8 +294,9 @@ class Query {
 
 class Hit {
   final String name, source, os, url, detail, version, date, file, hash;
-  final int score;
-  final bool risky, local;
+  final int score, bytes;
+  final String product, package, publisher, size, original;
+  final bool risky, local, preview, fromName;
   const Hit(
     this.name,
     this.source,
@@ -281,12 +308,20 @@ class Hit {
     this.file = '',
     this.hash = '',
     this.score = 30,
+    this.product = '',
+    this.package = '',
+    this.publisher = '',
+    this.original = '',
+    this.size = '',
+    this.bytes = 0,
+    this.preview = false,
+    this.fromName = false,
     this.risky = false,
     this.local = false,
   });
   String get key => local
       ? url
-      : (file.isEmpty ? url : file)
+      : (file.isEmpty ? (version.isEmpty ? url : '$url?v=$version') : file)
             .split('#')
             .first
             .replaceFirst(RegExp(r'/$'), '');
@@ -301,7 +336,7 @@ class Ai {
 class Catalog {
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 9)
-    ..userAgent = 'PackFinder/1.0';
+    ..userAgent = 'PackFinder/2.0';
   bool closed = false;
   void close() {
     closed = true;
@@ -353,6 +388,9 @@ class Catalog {
             version: txt(r['version']),
             date: day(r['currentVersionReleaseDate']),
             detail: txt(r['sellerName']),
+            publisher: txt(r['sellerName']),
+            package: txt(r['bundleId']),
+            bytes: int.tryParse(txt(r['fileSizeBytes'])) ?? 0,
             score: 5,
           ),
     ];
@@ -375,6 +413,7 @@ class Catalog {
           'Android',
           u,
           detail: id,
+          package: id,
           score: 10,
         ),
       );
@@ -399,7 +438,7 @@ class Catalog {
       ),
     );
     return [
-      for (final e in list.take(deep ? 4 : 1))
+      for (final e in list.take(deep ? 48 : 12))
         if (e['versionCode'] is int)
           Hit(
             h.name,
@@ -407,6 +446,8 @@ class Catalog {
             'Android',
             h.url,
             detail: h.detail,
+            package: h.detail,
+            preview: wanted is int && e["versionCode"] > wanted,
             version: txt(e['versionName']),
             file:
                 'https://f-droid.org/repo/${h.detail}_${e["versionCode"]}.apk',
@@ -427,59 +468,136 @@ class Catalog {
     ];
   }
 
-  Future<List> feed(String repo, bool deep) async {
-    final xml = await get('https://github.com/$repo/releases.atom');
-    final tags = RegExp(
-      '<entry>([\\s\\S]*?)</entry>',
-    ).allMatches(xml).take(deep ? 3 : 1);
-    final list = [];
-    for (final m in tags) {
-      final entry = m.group(1)!;
-      final tag = RegExp('/releases/tag/([^"]+)"').firstMatch(entry)?.group(1);
-      if (tag == null) continue;
-      final doc = html.parse(
-        await get('https://github.com/$repo/releases/expanded_assets/$tag'),
-      );
-      final assets = [];
-      for (final li in doc.querySelectorAll('li')) {
-        final path = li.querySelector('a')?.attributes['href'] ?? '';
-        if (!path.startsWith('/$repo/releases/download/')) continue;
-        assets.add({
-          'name': Uri.parse(path).pathSegments.last,
-          'browser_download_url': 'https://github.com$path',
-          'digest': RegExp(
-            r'sha256:[a-f0-9]{64}',
-          ).firstMatch(li.text)?.group(0),
-        });
-      }
-      list.add({
-        'assets': assets,
-        'tag_name': tag,
-        'published_at': RegExp('<updated>([^<]+)').firstMatch(entry)?.group(1),
-        'html_url': 'https://github.com/$repo/releases/tag/$tag',
-      });
+  Future<List> feed(String repo, bool deep, String requested) async {
+    final base = 'https://github.com/$repo/releases';
+    final records = <String, Map<String, dynamic>>{};
+    void tag(String value, String date, bool preview) {
+      if (!RegExp(r'^[a-zA-Z0-9][\w.+-]{0,89}$').hasMatch(value)) return;
+      records[value] = {
+        'tag_name': value,
+        'published_at': date,
+        'prerelease': preview || isPreview(value),
+        'html_url': '$base/tag/$value',
+      };
     }
-    return list;
+
+    try {
+      final xml = await get('$base.atom');
+      for (final m in RegExp(r'<entry>([\s\S]*?)</entry>').allMatches(xml)) {
+        final entry = m[1]!;
+        final name = RegExp(r'/releases/tag/([^"]+)"').firstMatch(entry)?[1];
+        if (name == null) continue;
+        tag(
+          name,
+          RegExp('<updated>([^<]+)').firstMatch(entry)?[1] ?? '',
+          isPreview(RegExp('<title>([^<]+)').firstMatch(entry)?[1] ?? ''),
+        );
+      }
+    } catch (_) {
+      if (closed) return [];
+    }
+    if (records.isEmpty ||
+        deep ||
+        requested.isNotEmpty &&
+            !records.keys.any((v) => matchesVersion(v, requested))) {
+      String next = base;
+      for (int i = 0; i < (deep ? 3 : 2); i++) {
+        try {
+          final body = await get(next);
+          final old = records.length;
+          for (final section in body.split('<section').skip(1)) {
+            final name = RegExp(
+              r'/releases/tag/([^"]+)"',
+            ).firstMatch(section)?[1];
+            if (name != null)
+              tag(
+                name,
+                RegExp(
+                      r'<relative-time [^>]*datetime="([^"]+)',
+                    ).firstMatch(section)?[1] ??
+                    '',
+                section.contains('>Pre-release</span>'),
+              );
+          }
+          if (records.isEmpty || i > 0 && old == records.length) break;
+          next = '$base?after=${enc(records.keys.last)}';
+          if (requested.isNotEmpty &&
+              records.keys.any((v) => matchesVersion(v, requested)))
+            break;
+        } catch (_) {
+          break;
+        }
+      }
+    }
+    if (records.isEmpty) throw const FormatException();
+    final selected = <String>{
+      ...records.keys
+          .where((v) => matchesVersion(v, requested))
+          .take(deep ? 9 : 3),
+      ...records.keys.where((v) => records[v]!['prerelease'] != true).take(2),
+      ...records.keys.take(deep ? 12 : 5),
+    };
+    final result = <Map>[];
+    final queue = selected.iterator;
+    Future<void> load() async {
+      while (!closed && queue.moveNext()) {
+        final key = queue.current;
+        try {
+          final doc = html.parse(await get('$base/expanded_assets/$key'));
+          final assets = [];
+          for (final li in doc.querySelectorAll('li')) {
+            final path = li.querySelector('a')?.attributes['href'] ?? '';
+            if (!path.startsWith('/$repo/releases/download/$key/')) continue;
+            assets.add({
+              'name': Uri.parse(path).pathSegments.last,
+              'browser_download_url': 'https://github.com$path',
+              'digest': RegExp(r'sha256:[a-f0-9]{64}').firstMatch(li.text)?[0],
+              'size_text': RegExp(
+                r'\b\d+(?:\.\d+)?\s+(?:MB|KB|GB|B)\b',
+              ).firstMatch(li.text)?[0],
+            });
+          }
+          result.add({...records[key]!, 'assets': assets});
+        } catch (_) {
+          continue;
+        }
+      }
+    }
+
+    await Future.wait([load(), load(), load()]);
+    if (result.isEmpty) throw const FormatException();
+    return result;
   }
 
   Future<List<Hit>> releases(
     String repo,
     String os,
     bool deep,
-    bool known,
-  ) async {
+    bool known, {
+    String requested = '',
+  }) async {
     List list;
     try {
-      list = await feed(repo, deep);
-    } catch (_) {
       list = await json(
-        'https://api.github.com/repos/$repo/releases?per_page=${deep ? 6 : 2}',
+        'https://api.github.com/repos/$repo/releases?per_page=${deep ? 50 : 24}',
       );
+      if (list.isEmpty ||
+          requested.isNotEmpty &&
+              !list.any((r) => matchesVersion(txt(r['tag_name']), requested))) {
+        final extra = await feed(repo, deep, requested);
+        final seen = list.map((r) => r['tag_name']).toSet();
+        list = [...list, ...extra.where((r) => !seen.contains(r['tag_name']))];
+      }
+    } catch (_) {
+      list = await feed(repo, deep, requested);
     }
     final items = <Hit>[];
     for (final r in list) {
       final page = txt(r['html_url']);
-      if (!https(page) || (!deep && r['prerelease'] == true)) continue;
+      if (!https(page) ||
+          !page.startsWith('https://github.com/$repo/releases/tag/') ||
+          r['draft'] == true)
+        continue;
       for (final a in r['assets']) {
         final n = txt(a['name']).toLowerCase();
         final platform = n.endsWith('.apk')
@@ -491,7 +609,8 @@ class Catalog {
             : '';
         if (platform.isEmpty || (os != '全部' && platform != os)) continue;
         final url = txt(a['browser_download_url']);
-        if (!url.startsWith('https://github.com/')) continue;
+        if (!url.startsWith('https://github.com/$repo/releases/download/'))
+          continue;
         final sum = txt(a['digest']).replaceFirst('sha256:', '');
         items.add(
           Hit(
@@ -500,16 +619,29 @@ class Catalog {
             platform,
             page,
             detail: '$repo  ·  ${a['name']}',
-            version: txt(r['tag_name']),
+            version: repo == 'Qihe72/PackFinder' && inferVersion(n).isNotEmpty
+                ? inferVersion(n)
+                : versionText(txt(r['tag_name'])),
+            preview:
+                r['prerelease'] == true ||
+                isPreview(txt(r['tag_name'])) ||
+                isPreview(n),
+            publisher: repo.split('/').first,
+            bytes: int.tryParse(txt(a['size'])) ?? 0,
+            size: txt(a['size_text']),
             date: day(r['published_at']),
             file: url,
             hash: RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(sum) ? sum : '',
-            score: known ? 3 : 13,
+            score: known
+                ? (platform == 'Windows' &&
+                          RegExp(r'arm64|ia32|x86(?!_64)').hasMatch(n)
+                      ? 7
+                      : 3)
+                : 13,
             risky: !known,
           ),
         );
       }
-      if (!deep && items.isNotEmpty) break;
     }
     if (items.isEmpty && deep)
       items.add(
@@ -523,31 +655,89 @@ class Catalog {
           score: 52,
         ),
       );
-    return items.take(30).toList();
+    items.sort((a, b) {
+      final order = (matchesVersion(a.version, requested) ? 0 : 1).compareTo(
+        matchesVersion(b.version, requested) ? 0 : 1,
+      );
+      return order != 0
+          ? order
+          : sortable(b.version).compareTo(sortable(a.version));
+    });
+    return items.take(180).toList();
   }
 
-  Future<List<Hit>> windows(Query q) async {
-    String id = q.entry[3];
+  Future<List<Hit>> windows(
+    Query q, {
+    String requested = '',
+    String overrideId = '',
+  }) async {
+    String id = overrideId.isEmpty ? q.entry[3] : overrideId;
     if (id.isEmpty && RegExp(r'^[\w-]+\.[\w.-]+$').hasMatch(q.raw)) id = q.raw;
     if (id.isEmpty) return [];
     final path = 'manifests/${id[0].toLowerCase()}/${id.replaceAll('.', '/')}';
-    final dirs = await json(
-      'https://api.github.com/repos/microsoft/winget-pkgs/contents/$path',
-    );
-    final versions = <String>[
-      for (final row in dirs)
+    final base = 'https://github.com/microsoft/winget-pkgs/tree/master/$path';
+    final versions = <String>{};
+    try {
+      final dirs = await json(
+        'https://api.github.com/repos/microsoft/winget-pkgs/contents/$path',
+      );
+      for (final row in dirs) {
         if (row['type'] == 'dir' &&
             RegExp(r'^[0-9][\w.\-]*$').hasMatch(row['name']))
-          row['name'],
-    ];
-    String sortable(String s) =>
-        s.replaceAllMapped(RegExp(r'\d+'), (m) => m[0]!.padLeft(12, '0'));
-    versions.sort((a, b) => sortable(b).compareTo(sortable(a)));
-    if (versions.isEmpty) return [];
-    final v = versions.first;
+          versions.add(row['name']);
+      }
+    } catch (_) {
+      final tree = await get(base);
+      for (final m in RegExp(
+        r'"name":"([0-9][\w.\-]*)","path":"([^"]+)","contentType":"directory"',
+      ).allMatches(tree)) {
+        if (m[2] == '$path/${m[1]}') versions.add(m[1]!);
+      }
+    }
+    final sorted = versions.toList()
+      ..sort((a, b) => sortable(b).compareTo(sortable(a)));
+    if (sorted.isEmpty) return [];
+    final choose = <String>{
+      sorted.firstWhere((x) => !isPreview(x), orElse: () => sorted.first),
+    };
+    if (requested.isNotEmpty)
+      choose.addAll(sorted.where((x) => matchesVersion(x, requested)).take(1));
+    final items = <Hit>[];
+    for (final v in choose) {
+      try {
+        items.addAll(await winFiles(q, id, v));
+      } catch (_) {
+        if (closed) return [];
+      }
+    }
+    for (final v in sorted) {
+      if (items.any((x) => x.version == v)) continue;
+      items.add(
+        Hit(
+          q.keyword,
+          'WinGet',
+          'Windows',
+          '$base/$v',
+          version: v,
+          package: id,
+          detail: id,
+          score: 9,
+        ),
+      );
+    }
+    return items;
+  }
+
+  Future<List<Hit>> winFiles(Query q, String id, String v) async {
+    if (!RegExp(r'^[\w-]+\.[\w.-]+$').hasMatch(id) ||
+        !RegExp(r'^\d[\w.\-]*$').hasMatch(v))
+      return [];
+    final path = 'manifests/${id[0].toLowerCase()}/${id.replaceAll('.', '/')}';
     final base =
         'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/$path/$v';
     final m = loadYaml(await get('$base/$id.installer.yaml'));
+    if (txt(m['PackageIdentifier']).toLowerCase() != id.toLowerCase())
+      return [];
     final page =
         'https://github.com/microsoft/winget-pkgs/tree/master/$path/$v';
     final items = <Hit>[];
@@ -555,13 +745,15 @@ class Catalog {
       final url = txt(i['InstallerUrl']);
       if (!https(url) ||
           !RegExp(
-            r'\.(exe|msi|msix|msixbundle)$',
+            r'\.(exe|msi|msix|msixbundle|appx|appxbundle)$',
             caseSensitive: false,
           ).hasMatch(Uri.parse(url).path))
         continue;
       if (i['DownloadCommandProhibited'] == true ||
           m['DownloadCommandProhibited'] == true)
         continue;
+      final sha = txt(i['InstallerSha256']).toLowerCase();
+      if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(sha)) continue;
       items.add(
         Hit(
           q.keyword,
@@ -569,8 +761,9 @@ class Catalog {
           'Windows',
           page,
           detail: '$id  ·  ${i['Architecture']}',
+          package: id,
           file: url,
-          hash: txt(i['InstallerSha256']).toLowerCase(),
+          hash: sha,
           version: v,
           score: i['Architecture'] == 'x64' ? 3 : 6,
         ),
@@ -581,7 +774,7 @@ class Catalog {
 
   Future<List<Hit>> archives(String keyword) async {
     final term = enc(
-      'title:"${keyword.replaceAll('"', '')}" AND mediatype:software',
+      'title:"${keyword.replaceAll('"', '')}" AND mediatype:software AND -identifier:github.com*',
     );
     final data = await json(
       'https://archive.org/advancedsearch.php?q=$term&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=date&rows=8&output=json',
@@ -591,8 +784,9 @@ class Catalog {
         Hit(
           txt(d['title']),
           '互联网存档',
-          '待核实',
+          inferOs(txt(d['title'])),
           'https://archive.org/details/${enc(d['identifier'])}',
+          version: inferVersion(txt(d['title'])),
           date: day(d['date']),
           risky: true,
           score: 40,
@@ -612,12 +806,18 @@ class Catalog {
       if (parsed != null && parsed.host.endsWith('duckduckgo.com'))
         u = parsed.queryParameters['uddg'] ?? '';
       if (!https(u)) continue;
+      final uri = Uri.parse(u);
+      if (!uri.host.contains('.') ||
+          uri.port != 443 ||
+          RegExp(r'^[0-9.]+$|\.local$').hasMatch(uri.host))
+        continue;
       items.add(
         Hit(
           txt(link.text),
-          source,
-          '待核实',
+          classify(Uri.parse(u).host, txt(link.text), source),
+          inferOs(txt(link.text)),
           u,
+          version: inferVersion(txt(link.text)),
           detail: Uri.parse(u).host,
           score: 37,
           risky: true,
@@ -678,11 +878,31 @@ class Catalog {
     bool deep,
     Ai ai,
     String region,
-    void Function(String, List<Hit>, String?) batch,
-  ) async {
+    void Function(String, List<Hit>, String?) batch, {
+    String requested = '',
+  }) async {
     bool use(String tag) => os == '全部' || os == tag;
     void add(String name, List<Hit> rows, [String? error]) {
-      if (!closed) batch(name, rows, error);
+      if (!closed)
+        batch(
+          name,
+          rows.where((h) {
+            if (h.source == 'App Store' &&
+                !q.matches(h.name) &&
+                !q.matches(h.package))
+              return false;
+            if (!h.risky) return true;
+            if (h.os == '其他' || platforms.contains(h.os) && !use(h.os))
+              return false;
+            if (h.source == 'GitHub' ||
+                h.source == '项目线索' ||
+                h.source == '社区讨论' ||
+                h.source == 'AI 扩展检索')
+              return true;
+            return q.matches(h.name) && h.name.length <= 240;
+          }).toList(),
+          error,
+        );
     }
 
     Future<void> task(String name, Future<List<Hit>> Function() fetch) async {
@@ -715,6 +935,15 @@ class Catalog {
           detail: Uri.parse(alias[1]).host,
           score: 8,
         ),
+      if (alias[4].isNotEmpty)
+        Hit(
+          q.keyword,
+          'GitHub',
+          os == '全部' ? '多平台' : os,
+          'https://github.com/${alias[4]}/releases',
+          detail: '全部发布记录',
+          publisher: alias[4].split('/').first,
+        ),
       if (use('Android') && alias[2].isNotEmpty)
         Hit(
           q.keyword,
@@ -734,7 +963,27 @@ class Catalog {
         : '软件 下载';
     await Future.wait([
       if (use('iOS')) task('App Store', () => apple(q.raw, region)),
-      if (use('Windows')) task('WinGet', () => windows(q)),
+      if (use('Windows'))
+        task('WinGet', () => windows(q, requested: requested)),
+      if (use('Windows') && q.keyword == 'WeChat')
+        task(
+          'WinGet 旧版',
+          () => windows(q, requested: requested, overrideId: 'Tencent.WeChat'),
+        ),
+      if (use('Android') && alias[2].isNotEmpty)
+        task(
+          'F-Droid 包名',
+          () => fdVersions(
+            Hit(
+              q.keyword,
+              'F-Droid',
+              'Android',
+              'https://f-droid.org/packages/${alias[2]}/',
+              detail: alias[2],
+            ),
+            deep,
+          ),
+        ),
       if (use('Android'))
         task('F-Droid', () async {
           final list = await fdroid(q);
@@ -749,12 +998,17 @@ class Catalog {
         final names = await repos(q);
         await Future.wait([
           for (final r in names.take(deep ? 4 : 2))
-            task(r, () => releases(r, os, deep, r == q.entry[4])),
+            task(
+              r,
+              () =>
+                  releases(r, os, deep, r == q.entry[4], requested: requested),
+            ),
         ]);
         return [];
       }),
+      task('历史存档', () => archives(q.keyword)),
+      task('第三方网站', () => web('${q.raw} $suffix $requested 历史版本 下载', '第三方网站')),
       if (deep) ...[
-        task('历史存档', () => archives(q.keyword)),
         task('论坛与博客', () => web('${q.raw} $suffix 历史版本 论坛 博客', '论坛与博客')),
         task(
           '公开分享',

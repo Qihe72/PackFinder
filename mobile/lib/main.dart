@@ -7,6 +7,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'catalog.dart';
 import 'download.dart';
 import 'file_probe.dart';
+import 'package:crypto/crypto.dart';
+part 'workspace.dart';
 
 const ink = Color(0xff152b44),
     blue = Color(0xff2359d7),
@@ -104,6 +106,10 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+  final focus = FocusNode();
+  SearchPlan? plan;
+  Hit? selected;
+  bool historyMode = false;
   final input = TextEditingController(), localInput = TextEditingController();
   final local = <Hit>[],
       installed = <Hit>[],
@@ -153,6 +159,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     searcher?.close();
+    focus.dispose();
     input.dispose();
     localInput.dispose();
     for (final t in tasks) {
@@ -196,13 +203,14 @@ class _HomeState extends State<Home> {
             'Android',
             'app:${m['id']}',
             detail: m['id'],
+            package: m['id'],
             version: txt(m['version']),
             local: true,
             score: 1,
           ),
         );
       }
-      if (last.isNotEmpty) collectLocal(Query(last));
+      if (last.isNotEmpty) collectLocal(plan?.query ?? Query(last));
       redraw();
     }
   }
@@ -234,6 +242,9 @@ class _HomeState extends State<Home> {
           fileOs(n),
           f.path,
           detail: sizeText(await (f as File).length()),
+          bytes: await f.length(),
+          version: inferVersion(n),
+          fromName: true,
           local: true,
           score: 0,
         ),
@@ -247,7 +258,7 @@ class _HomeState extends State<Home> {
   }
 
   void updateLocal() {
-    if (last.isNotEmpty) collectLocal(Query(last));
+    if (last.isNotEmpty) collectLocal(plan?.query ?? Query(last));
     redraw();
   }
 
@@ -262,9 +273,11 @@ class _HomeState extends State<Home> {
         if (!mounted || i >= items.length || !identical(items[i], h)) break;
         if (!RegExp(r'\.(exe|apk)$', caseSensitive: false).hasMatch(h.name))
           continue;
+        final info = ProbeInfo();
         final fields = await probePackage(
           h.name,
           h.url,
+          info: info,
           length: sizes[h.url],
           provider: !h.url.startsWith('content://')
               ? null
@@ -292,6 +305,13 @@ class _HomeState extends State<Home> {
             h.detail,
           ].where((s) => s.isNotEmpty).join('\n'),
           score: h.score,
+          product: info.product,
+          package: info.id,
+          original: info.original,
+          publisher: info.publisher,
+          bytes: info.size > 0 ? info.size : h.bytes,
+          version: info.version.isNotEmpty ? info.version : h.version,
+          fromName: info.version.isEmpty && h.version.isNotEmpty,
           local: true,
         );
         if (i % 10 == 0) updateLocal();
@@ -320,6 +340,9 @@ class _HomeState extends State<Home> {
             fileOs(m['name']),
             m['id'],
             detail: txt(m['folder']),
+            bytes: size ?? 0,
+            version: inferVersion(m['name']),
+            fromName: true,
             local: true,
             score: 0,
           ),
@@ -337,7 +360,10 @@ class _HomeState extends State<Home> {
   void collectLocal(Query q) {
     results.removeWhere((_, h) => h.local);
     otherLocal = 0;
-    for (final h in [...local, ...installed, ...saved]) {
+    for (final h in [...local, ...installed, ...saved, ?selected]) {
+      if (plan?.installed == true && !h.installed ||
+          plan?.local == true && h.installed)
+        continue;
       if (!q.localMatch(h)) continue;
       if (os == '全部' || os == h.os || h.os == '压缩包') {
         results[h.key] = h;
@@ -350,7 +376,8 @@ class _HomeState extends State<Home> {
   Future<void> search([String? next]) async {
     final term = (next ?? input.text).trim();
     if (next != null) input.text = term;
-    if (norm(term).isEmpty) {
+    final parsed = SearchPlan(term, os, history: historyMode);
+    if (!parsed.valid) {
       msg('请输入软件名称');
       return;
     }
@@ -358,12 +385,15 @@ class _HomeState extends State<Home> {
     searcher?.close();
     final c = Catalog();
     searcher = c;
-    final q = Query(term);
+    plan = parsed;
+    if (parsed.explicitPlatform) os = parsed.platform;
+    final q = parsed.query;
+    final remote = online && !parsed.offline;
     setState(() {
       last = term;
       tab = 0;
-      filter = 0;
-      busy = online;
+      filter = parsed.offline ? 2 : 0;
+      busy = remote;
       results.clear();
       sources.clear();
       collectLocal(q);
@@ -371,7 +401,7 @@ class _HomeState extends State<Home> {
       history.insert(0, term);
       if (history.length > 6) history.removeLast();
     });
-    if (!online) {
+    if (!remote) {
       c.close();
       return;
     }
@@ -388,7 +418,7 @@ class _HomeState extends State<Home> {
             results[h.key] = h;
         }
         redraw();
-      });
+      }, requested: parsed.version);
     } finally {
       c.close();
       if (searcher == c) {
@@ -403,6 +433,8 @@ class _HomeState extends State<Home> {
     setState(() {
       busy = false;
       last = '';
+      historyMode = false;
+      plan = null;
       input.clear();
       results.clear();
       sources.clear();
@@ -456,7 +488,7 @@ class _HomeState extends State<Home> {
     await t.start();
     if (t.complete) {
       await loadSaved();
-      if (last.isNotEmpty) collectLocal(Query(last));
+      if (last.isNotEmpty) collectLocal(plan?.query ?? Query(last));
       redraw();
     }
   }
@@ -542,7 +574,37 @@ class _HomeState extends State<Home> {
           gap(),
           label(h.name, size: 22, bold: true),
           gap(5),
+          if (h.product.isNotEmpty) label(h.product, bold: true),
+          if (h.package.isNotEmpty)
+            label('包名或 ID  ${h.package}', color: muted, size: 13),
           if (h.detail.isNotEmpty) label(h.detail, color: muted),
+          if (h.local && plan != null && h.folderOnly(plan!.query))
+            label('仅上级目录匹配，应用身份待核实', color: amber),
+          if (h.fromName && h.version.isNotEmpty)
+            label('版本来自文件名', color: amber, size: 12),
+          if (h.version.isEmpty) label('版本  未知', color: muted, size: 13),
+          label(
+            '发布者  ${h.publisher.isEmpty ? '未知' : h.publisher}',
+            color: muted,
+            size: 13,
+          ),
+          label(
+            '大小  ${h.bytes > 0
+                ? sizeText(h.bytes)
+                : h.size.isNotEmpty
+                ? '约 ${h.size}'
+                : '未知'}   ·   数字签名  未知',
+            color: muted,
+            size: 13,
+          ),
+          if (!h.local)
+            label(
+              '${h.origin} · ${h.warning}',
+              color: h.risky ? amber : muted,
+              size: 13,
+            ),
+          if (h.hash.isEmpty && !h.local)
+            label('SHA256  未提供', color: muted, size: 12),
           if (h.version.isNotEmpty || h.date.isNotEmpty)
             label('${h.version}   ${h.date}', color: muted),
           gap(),
@@ -553,6 +615,19 @@ class _HomeState extends State<Home> {
               h.file.isEmpty ? h.url : h.file,
               style: const TextStyle(fontSize: 13, color: blue),
             ),
+            if (h.file.isNotEmpty) ...[
+              gap(),
+              label('原始发布页', bold: true),
+              SelectableText(
+                h.url,
+                style: const TextStyle(fontSize: 13, color: blue),
+              ),
+            ],
+            if (h.source == 'WinGet' && h.file.isEmpty && h.package.isNotEmpty)
+              FilledButton(
+                onPressed: () => act(() => loadWin(h)),
+                child: const Text('读取该版本安装包'),
+              ),
             if (h.hash.isNotEmpty) ...[
               gap(),
               label('SHA256', bold: true),
@@ -567,7 +642,7 @@ class _HomeState extends State<Home> {
               label('IPA 仅保存，安装需自行签名。', color: amber),
             if (h.risky) label('仅为第三方线索，尚未核实发布者及文件真实性。', color: amber),
             gap(18),
-            if (h.file.isNotEmpty)
+            if (h.file.isNotEmpty && !h.risky)
               FilledButton.icon(
                 onPressed: () => act(() => download(h)),
                 icon: const Icon(Icons.download_rounded),
@@ -592,6 +667,18 @@ class _HomeState extends State<Home> {
             ),
           ] else ...[
             label(h.url, color: muted, size: 12),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => act(() => fileHash(h)),
+                  child: const Text('计算 SHA256'),
+                ),
+                TextButton(
+                  onPressed: () => act(() => findVersions(h)),
+                  child: const Text('查找各版本'),
+                ),
+              ],
+            ),
             gap(),
             if (Platform.isAndroid && h.source == '已保存')
               OutlinedButton(
@@ -690,7 +777,12 @@ class _HomeState extends State<Home> {
                   ai.model = model.text.trim();
                   ai.key = key.text.trim();
                 });
-                if (last.isNotEmpty) search(last);
+                if (last.isNotEmpty)
+                  search(
+                    plan?.explicitPlatform == true && !plan!.filename
+                        ? '${plan!.name} ${plan!.version}'
+                        : last,
+                  );
               },
               child: const Text('应用设置'),
             ),
@@ -771,7 +863,12 @@ class _HomeState extends State<Home> {
                             lines: 2,
                           ),
                         ),
-                      if (h.risky) label('未经验证', size: 11, color: amber),
+                      if (h.risky)
+                        label(
+                          '${h.highRisk ? '高风险' : '待核实'} · ${h.origin}',
+                          size: 11,
+                          color: amber,
+                        ),
                     ],
                   ),
                 ),
@@ -850,7 +947,7 @@ class _HomeState extends State<Home> {
     final list = results.values
         .where(
           (h) => switch (filter) {
-            1 => h.file.isNotEmpty,
+            1 => h.file.isNotEmpty && !h.risky,
             2 => h.local,
             3 => h.risky,
             _ => true,
@@ -861,7 +958,9 @@ class _HomeState extends State<Home> {
       final score = a.score.compareTo(b.score);
       return score != 0 ? score : b.date.compareTo(a.date);
     });
-    const filters = ['全部结果', '可下载', '本机', '待核实'];
+    const filters = ['应用', '可下载', '本机文件', '待核实', '全部来源'];
+    final grouped = filter == 0 && plan != null && list.isNotEmpty;
+    final apps = grouped ? AppGroup.build(list, plan!) : <AppGroup>[];
     return ListView(
       padding: const EdgeInsets.fromLTRB(17, 4, 17, 30),
       children: [
@@ -877,6 +976,7 @@ class _HomeState extends State<Home> {
               Expanded(
                 child: TextField(
                   controller: input,
+                  focusNode: focus,
                   maxLength: 90,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (v) => search(),
@@ -884,7 +984,7 @@ class _HomeState extends State<Home> {
                   decoration: InputDecoration(
                     counterText: '',
                     prefixIcon: const Icon(Icons.search_rounded, color: muted),
-                    hintText: '软件名、包名或文件名',
+                    hintText: historyMode ? '应用名或指定版本' : '应用名、文件名或版本',
                     hintStyle: const TextStyle(fontSize: 15, color: muted),
                     contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     suffixIcon: input.text.isEmpty
@@ -928,7 +1028,7 @@ class _HomeState extends State<Home> {
                   children: [
                     label(online ? '深度检索' : '仅搜索本机', bold: true),
                     label(
-                      online ? '历史版本、社区讨论与公开分享' : '在设置中开启联网搜索',
+                      online ? '补充更多旧版、论坛和网盘线索' : '在设置中开启联网搜索',
                       color: muted,
                       size: 12,
                     ),
@@ -950,65 +1050,9 @@ class _HomeState extends State<Home> {
         ),
         if (busy) ...[gap(), const LinearProgressIndicator(minHeight: 3)],
         if (last.isEmpty) ...[
-          if (history.isNotEmpty) ...[heading('最近搜索'), words(history)],
-          heading('试试这些名称', caption: '点击立即搜索'),
-          words(['LocalSend', 'Termux', '微信', 'CC Switch', 'VLC', 'Obsidian']),
-          gap(22),
-          Container(
-            padding: const EdgeInsets.all(19),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(21),
-              gradient: const LinearGradient(
-                colors: [Color(0xff163b78), Color(0xff275fce)],
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.folder_copy_outlined, color: Colors.white),
-                    gap(10),
-                    Expanded(
-                      child: label(
-                        '找回下载过的安装包',
-                        bold: true,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
-                  ],
-                ),
-                gap(9),
-                label(
-                  '选择一个文件夹，下一次搜索时会同时查找里面的文件。',
-                  color: const Color(0xffe2ecff),
-                  size: 13,
-                ),
-                gap(16),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: blue,
-                    minimumSize: const Size(0, 42),
-                  ),
-                  onPressed: scanning
-                      ? null
-                      : () async {
-                          await pick();
-                          if (mounted) setState(() => tab = 1);
-                        },
-                  label: Text(scanning ? '正在查找' : '选择文件夹'),
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                ),
-              ],
-            ),
-          ),
-          gap(),
-          label('仅在发起搜索时查询公开来源。第三方线索需自行核对，下载不会自动安装。', color: muted, size: 12),
+          landing(),
         ] else ...[
-          heading('“$last”', caption: '${results.length} 条结果'),
+          heading(plan?.summary ?? last, caption: '${results.length} 条结果'),
           if (reading > 0) label('正在识别本机安装包…', color: muted, size: 13),
           if (capped) label('目录已达 500 个文件，可选择更小的子目录。', color: amber, size: 13),
           if (otherLocal > 0)
@@ -1016,7 +1060,7 @@ class _HomeState extends State<Home> {
               onPressed: () {
                 setState(() {
                   tab = 1;
-                  localInput.text = last;
+                  localInput.text = plan?.name ?? last;
                 });
               },
               child: Text('还有 $otherLocal 条其他平台的本机结果，查看本机文件'),
@@ -1060,8 +1104,8 @@ class _HomeState extends State<Home> {
                 color: muted,
               ),
             ),
-          ...list.map(row),
-          if (online) ...[
+          if (grouped) ...apps.map(application) else ...list.map(row),
+          if (online && !(plan?.offline ?? false)) ...[
             heading('在其他网站继续找', caption: '浏览器打开'),
             Wrap(
               spacing: 7,
@@ -1085,6 +1129,7 @@ class _HomeState extends State<Home> {
   Widget filesPage() {
     final q = Query(localInput.text.trim());
     final visible = [
+      ?selected,
       ...saved,
       ...local,
       ...installed,
@@ -1120,6 +1165,11 @@ class _HomeState extends State<Home> {
                 if (reading > 0) label('正在识别安装包…', color: muted, size: 13),
                 if (capped)
                   label('已达文件上限，找不到时请选更小的子目录。', color: amber, size: 13),
+                TextButton.icon(
+                  onPressed: scanning ? null : pickOne,
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  label: const Text('识别安装包'),
+                ),
                 heading('本机结果', caption: '${visible.length} 项'),
               ],
             ),

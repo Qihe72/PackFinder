@@ -5,12 +5,18 @@ import 'dart:typed_data';
 
 typedef ReadAt = Future<Uint8List> Function(int offset, int length);
 
+class ProbeInfo {
+  String product = '', id = '', version = '', publisher = '', original = '';
+  int size = 0;
+}
+
 /// Read small, bounded regions. No installer execution, ZIP extraction or network.
 Future<List<String>> probePackage(
   String name,
   String path, {
   ReadAt? provider,
   int? length,
+  ProbeInfo? info,
 }) async {
   RandomAccessFile? handle;
   try {
@@ -26,7 +32,8 @@ Future<List<String>> probePackage(
     } else if (length == null || length <= 0) {
       length = ByteData.sublistView(await provider(0, 0)).getInt64(0);
     }
-    final src = _Reader(length, provider);
+    info?.size = length;
+    final src = _Reader(length, provider, info);
     return ext == 'exe' ? await src.windows() : await src.apk();
   } catch (_) {
     // Incomplete files, non-seekable providers and unsupported versions.
@@ -64,7 +71,8 @@ class _Limited implements Sink<List<int>> {
 class _Reader {
   final int size;
   final ReadAt read;
-  _Reader(this.size, this.read);
+  final ProbeInfo? info;
+  _Reader(this.size, this.read, this.info);
   Future<Uint8List> range(int at, int n) async {
     if (at < 0 || n <= 0 || n > _cap || at + n > size)
       throw const FormatException();
@@ -114,6 +122,8 @@ class _Reader {
       final out = <String>{};
       const keys = {
         'ProductName',
+        'ProductVersion',
+        'FileVersion',
         'CompanyName',
         'FileDescription',
         'OriginalFilename',
@@ -128,7 +138,26 @@ class _Reader {
           final offset = (start + 6 + (key.length + 1) * 2 + 3) & ~3;
           if (depth == 3 && keys.contains(key) && offset < start + n) {
             final item = value(offset, start + n).trim();
-            if (item.isNotEmpty) out.add(item);
+            if (item.isNotEmpty) {
+              out.add(item);
+              final target = info;
+              if (target != null) {
+                switch (key) {
+                  case 'ProductName':
+                    target.product = item;
+                  case 'CompanyName':
+                    target.publisher = item;
+                  case 'OriginalFilename':
+                    target.original = item;
+                  case 'ProductVersion':
+                    target.version = item;
+                  case 'FileDescription':
+                    if (target.product.isEmpty) target.product = item;
+                  case 'FileVersion':
+                    if (target.version.isEmpty) target.version = item;
+                }
+              }
+            }
           } else if (depth == 0 && key == 'VS_VERSION_INFO' ||
               depth == 1 && key == 'StringFileInfo' ||
               depth == 2) {
@@ -225,6 +254,9 @@ class _Reader {
         label = _resource(await extract('resources.arsc'), id);
       } catch (_) {}
     }
+    info?.product = label;
+    info?.id = package;
+    info?.version = version;
     return [label, package, version].where((s) => s.isNotEmpty).toList();
   }
 }
