@@ -40,16 +40,26 @@ class Checks {
         var dialog=new DownloadView(shell.Win,e,parent,x=>{},()=>{});
         dialog.View.WindowStartupLocation=WindowStartupLocation.Manual;dialog.View.Left=-5500;dialog.View.Top=-5500;
         dialog.View.ShowInTaskbar=false;dialog.View.ShowActivated=false;
+        int hold=1;
         dialog.Job.Source=(a,b,c)=>{
-            if(b>0){c.WaitHandle.WaitOne(450);c.ThrowIfCancellationRequested();}
+            if(a>0&&Volatile.Read(ref hold)==1){c.WaitHandle.WaitOne(10000);c.ThrowIfCancellationRequested();}
             return new Transfer.Reply{Partial=true,Begin=a,End=b,Size=sample.Length,Data=new MemoryStream(sample,(int)a,(int)(b-a+1),false)};
         };
-        dialog.Show();dialog.Start();Pump(700);dialog.Update();Snap(dialog.View,"transfer");
+        dialog.Show();dialog.Start();
+        for(int i=0;i<100&&Interlocked.Read(ref dialog.Job.Received)==0;i++)Pump(50);
+        dialog.Update();Snap(dialog.View,"transfer");
         var buttons=((StackPanel)((StackPanel)dialog.View.Content).Children.OfType<StackPanel>().Last()).Children;
         var primary=(Button)buttons[1];
-        primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(300);
+        primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for(int i=0;i<80&&dialog.Running;i++)Pump(50);
         Check(!dialog.Running&&primary.Content.ToString()=="继续下载","pause button");Snap(dialog.View,"paused");
-        primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(1500);
+        Volatile.Write(ref hold,0);primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for(int i=0;i<200&&dialog.Running;i++)Pump(50);
+        Console.WriteLine("resume bytes="+dialog.Job.Resumed+" complete="+dialog.Complete+" label="+primary.Content);
+        if(!dialog.Complete){
+            Snap(dialog.View,"resume-error");
+            foreach(TextBlock l in ((StackPanel)dialog.View.Content).Children.OfType<TextBlock>())Console.WriteLine(l.Text);
+        }
         Check(dialog.Complete&&dialog.Job.Resumed>0&&primary.Content.ToString()=="定位安装包","resume and locate button");
         Snap(dialog.View,"complete");dialog.View.Close();
     }
@@ -92,12 +102,91 @@ class Checks {
             Check(r.Target==path&&r.Note.Contains("寻包")&&r.Version!=""&&search("寻包").Any(x=>x.Target==path),"renamed real APK by id and app label");
         }
     }
+    static Entry Package(string id,string v){
+        return new Entry{Type="在线",Name="微信",Target=id,Version=v,Key="p:"+id+"|"+v};
+    }
+    static void Timed(){
+        var p=new Intent("微信");var t=CancellationToken.None;string message;
+        var tests=new System.Collections.Generic.Dictionary<string,Func<int>>{
+            {"scan",()=>Engine.Scan(p.Query,0,null,t,b=>{},out message).Count},
+            {"registry",()=>Engine.Installed(p.Query,t).Count},
+            {"winget search",()=>Engine.Packages(p.Query,false,t).Count},
+            {"winget list",()=>Engine.Packages(p.Query,true,t).Count},
+            {"new versions",()=>Sources.Versions(Package("Tencent.WeChat.Universal",""),t).Count},
+            {"legacy versions",()=>Sources.Versions(Package("Tencent.WeChat",""),t).Count},
+            {"archive",()=>Sources.Archive(p,t).Count},
+            {"web",()=>Sources.Search(p,"历史版本 下载",t).Count}
+        };
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        System.Threading.Tasks.Parallel.ForEach(tests,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=10},pair=>{
+            var w=System.Diagnostics.Stopwatch.StartNew();string result;
+            try{result=pair.Value().ToString();}catch(Exception ex){result=ex.Message;}
+            Console.WriteLine(pair.Key+" "+result+" ran "+w.ElapsedMilliseconds+" ms - ready "+watch.ElapsedMilliseconds+" ms");
+        });
+    }
+    static void V2(){
+        var q=new Intent("微信 3.9");
+        Check(q.Version=="3.9"&&q.Query.Online=="WeChat"&&q.History,"specified version");
+        Check(new Intent("下载过的微信安装包").Local&&new Intent("已安装的微信").Installed,"offline intents");
+        Check(new Intent("微信安卓版 8.0").Platform=="Android"&&new Intent("iOS 微信 8.0.7").Name=="微信","platform intent");
+        Check(new Intent("7-Zip").Version==""&&new Intent("Office 365").Name=="Office 365"&&new Intent("Windows Terminal").Name=="Windows Terminal","product numbers");
+        Check(new Intent("base1.apk").Local&&new Intent(@"C:\Downloads\腾讯\setup.exe").Name=="setup.exe","path never sent");
+        Check(Releases.Matches("v3.9.12","3.9")&&!Releases.Matches("3.90","3.9"),"version boundaries");
+        var stable=Package("Tencent.WeChat.Universal","4.10.1");
+        var old=Package("Tencent.WeChat","3.9.12.58");
+        var risk=new Entry{Type="在线",Name="微信",Key="web",Target="mirror.invalid",Source="网盘分享",Version="98.0",Risk=true};
+        var local=new Entry{Type="本地",Name="setup.exe",Key="local",Target=@"C:\微信\setup.exe",Product="微信",Version="3.9.12.58"};
+        var weak=new Entry{Type="本地",Name="install.exe",Key="folder",Target=@"C:\微信\install.exe",Version="99.0",FolderOnly=true};
+        var diff=new Entry{Type="本地",Name="base1.apk",Key="apk",Target="base1.apk",Product="微信",Package="com.example.other",Version="23.1"};
+        var list=new[]{Package("Tencent.WeChat.Universal","4.9.12"),Package("Tencent.WeChat.Universal","5.0-beta"),stable,old,risk,local,weak,
+            Package("Other.WeChat","99.99"),diff};
+        var groups=AppGroup.Build(list,q);var app=groups.First();
+        Check(groups.Count==3&&app.Items.Count==7,"conflicting package IDs separated");
+        Check(app.Latest.Version=="4.10.1"&&app.Latest.Preferred==stable,"numeric stable beats test and untrusted versions");
+        Check(app.Recommended.Preferred==old&&app.Recommended.Local&&app.Recommended.Items.Count==2,"local copy and version grouped");
+        Check(app.Loose.Contains(weak)&&app.Versions.All(l=>l.Version!="99.0"),"folder evidence cannot establish version");
+        Check(AppGroup.Build(list,new Intent("微信 2.5")).First().Recommended==null,"no silent version substitution");
+        Check(AppGroup.Build(list,new Intent("微信")).First().Recommended.Preferred==stable,"default stable");
+        Check(Sources.ParseVersions("Version\n-------\n3.9.10\n3.9.1\nnot a version",old).Count==2,"winget history parser");
+        Check(Sources.Safe("https://user@example.org/")==null&&Sources.Safe("https://127.0.0.1/file")==null&&Sources.Safe("javascript:alert(1)")==null,"malformed URL excluded");
+        var parsed=Sources.ParseSearch("<a class='result__a' href='https://pan.baidu.com/a'>微信 3.9.1 网盘</a>"+
+            "<a class='result__a' href='https://x.example.org/'>微信 6.3.1 (iOS)</a><a class='result__a' href='https://x.example.org/'>其他软件</a>",q);
+        Check(parsed.Count==1&&parsed.First().Risk&&parsed.First().Channel=="网盘分享"&&parsed.First().Version=="3.9.1","direct third party, exclude incompatible platform");
+        var tag=new Sources.Tag{Name="mobile-v1.0.1"};
+        var assets=Sources.ParseAssets("<li><a href=\"/Qihe72/PackFinder/releases/download/mobile-v1.0.1/PackFinder-Windows-1.1.1.exe\">Windows</a><span>sha256:"+new string('a',64)+"</span></li>",new Intent("寻包"),"Qihe72/PackFinder",tag);
+        Check(assets.Count==1&&assets.First().Version=="1.1.1"&&Transfer.Eligible(assets.First()),"platform asset version and SHA256");
+        var self=PackageInspector.Identify(typeof(Checks).Assembly.Location);PackageInspector.Verify(self,CancellationToken.None);
+        Check(self.Product=="PackFinder"&&self.Version.StartsWith("2.0")&&self.Hash.Length==64&&!self.Signature.Contains("通过"),"offline executable identification");
+        var system=PackageInspector.Identify(Path.Combine(Environment.SystemDirectory,"cmd.exe"));PackageInspector.Verify(system,CancellationToken.None);
+        Console.WriteLine("Local signature status "+system.Signature);
+        var fixture=Path.Combine(Path.GetTempPath(),"pf-"+Guid.NewGuid().ToString("N")+".apk");
+        File.WriteAllText(fixture,"corrupt");
+        try{Check(PackageInspector.Identify(fixture).Guess,"corrupt APK stays unknown");}finally{File.Delete(fixture);}
+    }
+    static void WaitFor(Shell shell,int seconds){
+        for(int i=0;i<seconds*5;i++){Pump(200);if(((Button)shell.Win.FindName("Go")).Content.ToString()=="搜索")break;}
+    }
+    static void Click(Shell shell,string name){
+        ((Button)shell.Win.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(90);
+    }
+    static void Views(Shell shell){
+        Click(shell,"History");
+        Check(((TextBlock)shell.Win.FindName("Welcome")).Text.Contains("版本"),"version entrance");
+        Click(shell,"Home");Click(shell,"OnDevice");WaitFor(shell,12);
+        Check(shell.Results.Items.Count>0&&shell.Results.Items.OfType<Entry>().All(e=>e.Type=="已装"),"local applications entrance");
+        Click(shell,"Home");shell.Inspect(typeof(Checks).Assembly.Location);WaitFor(shell,10);
+        Check(shell.Results.Items.OfType<Entry>().Single().Hash.Length==64,"identify entry computes SHA256");
+        Snap(shell,"identify");Click(shell,"Home");
+        Check(((Grid)shell.Win.FindName("Landing")).IsVisible,"return to landing");
+    }
     [STAThread] static int Main(string[] args){
         try{
             string apk=args.Length>1&&args[0]=="lookup"?Path.GetFullPath(args[1]):null;
             Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
             if(args.Length>0&&args[0]=="lookup"){Lookup(apk);return 0;}
             if(args.Length>0&&args[0]=="transfer"){TransferTests.Run(args.Length>1&&args[1]=="live");return 0;}
+            if(args.Length>0&&args[0]=="time"){Timed();return 0;}
+            if(args.Length>0&&args[0]=="v2"){V2();return 0;}
             var token=CancellationToken.None;
             var q=new Query("微信");
             Check(q.Match("WeixinSetup.exe")&&q.Match("WeChatSetup.exe"),"aliases");
@@ -138,11 +227,17 @@ class Checks {
                 shell.Win.ShowActivated=false;shell.Win.ShowInTaskbar=false;shell.Win.Show();Pump(220);
             }
             Snap(shell,"home");Console.WriteLine("Home rendered");
+            if(args.Length>0&&args[0]=="views"){Views(shell);app.Shutdown();return 0;}
             if(args.Length>0)CheckView(shell);
             if(args.Length>0 && (args[0]=="real"||args[0]=="real-ui")){
                 shell.Input.Text="Chrome";shell.Start();
                 shell.Input.Text="微信";shell.Start();
                 for(int i=0;i<(Engine.CommandTimeout+5)*4;i++){Pump(250);if(((Button)shell.Win.FindName("Go")).Content.ToString()=="搜索")break;}
+                var group=shell.Results.Items.OfType<Entry>().First().Group;
+                Check(group!=null&&group.Latest!=null,"aggregated online versions");
+                Snap(shell,"app");
+                var filter=(StackPanel)shell.Win.FindName("Filters");
+                ((Button)filter.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(200);
                 var rs=shell.Results.Items.OfType<Entry>().ToList();
                 Console.WriteLine("rows="+rs.Count+" "+((TextBlock)shell.Win.FindName("Status")).Text);
                 Check(rs.Any(x=>x.Target=="Tencent.WeChat.Universal")&&!rs.Any(x=>x.Target=="Google.Chrome"),"parallel UI search / cancellation");
@@ -151,10 +246,17 @@ class Checks {
                 Check(((Entry)shell.Results.SelectedItem).Url!=null,"online selection received URL");
                 Check(!rs.Any(x=>x.Type=="已装"&&x.Version!=null&&x.Version.StartsWith("Tencent.")),"versioned display names");
                 Pump(250);Snap(shell,"online");
-                var filter=(StackPanel)shell.Win.FindName("Filters");
                 ((Button)filter.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(200);
                 Check(shell.Results.Items.OfType<Entry>().All(x=>x.Type=="本地"),"filter");
                 Snap(shell,"files");
+                shell.Input.Text="微信 3.9";shell.Start();WaitFor(shell,90);
+                var historical=shell.Results.Items.OfType<Entry>().First().Group;
+                Check(historical.Recommended!=null&&historical.Recommended.Version.StartsWith("3.9.")&&historical.Latest!=null,"live 3.9 requested and stable retained");
+                Snap(shell,"version");
+                var old=historical.Recommended.Preferred;
+                Engine.Details(old,token);
+                Check(old.Target=="Tencent.WeChat"&&old.Url!=null&&old.Hash.Length==64,"historical installer metadata");
+                Console.WriteLine(old.Version+" "+new Uri(old.Url).Host);
             }
             ((CheckBox)shell.Win.FindName("Net")).IsChecked=false;
             shell.Input.Text="Chrome";shell.Start();

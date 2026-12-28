@@ -10,10 +10,16 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("PackFinder")]
 [assembly: System.Reflection.AssemblyTitle("寻包 · PackFinder")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
 
 namespace PackFinder {
 public class Entry {
+    public string Source,Platform,Product,Package,Page,Extra,Signature,Stamp,SizeText;
+    public bool Risk,Preview,FolderOnly,ByName,External;
+    public AppGroup Group;
+    public string Channel {get{return Source??(Type=="本地"?"本机文件":Type=="已装"?"已安装":"WinGet");}}
+    public string SystemName {get{return Platform??(Type=="本地"?PackageInspector.Platform(Target):"Windows");}}
+    public bool IsWinget {get{return Type=="在线" && Source==null;}}
     public string Type, Name, Version, Key, Target, Vendor, Url, Site, Hash, NewVersion, Launch, Note;
     public int Rank;
     public long Bytes;
@@ -22,10 +28,10 @@ public class Entry {
     public string Title {get {return Name;}}
     public string Info {get {return Target;}}
     public string Ver {get {return String.IsNullOrEmpty(Version) ? "" : Version;}}
-    public string Icon {get {return Type=="本地" ? "\uE838" : Type=="已装" ? "\uECAA" : "\uE753";}}
-    public string Hue {get {return Type=="本地" ? "#996010" : Type=="已装" ? "#007866" : "#295CD0";}}
-    public string Tint {get {return Type=="本地" ? "#FFF1D4" : Type=="已装" ? "#DDF6EE" : "#E6EFFF";}}
-    public string Kind {get {return Type=="本地" ? (Portable?"便携程序":Guess?"待核对":"安装包") : Type=="已装" ? "已安装" : Rank>=4?"相关包":"WinGet";}}
+    public string Icon {get {return Group!=null?"\uE71D":Risk?"\uE7BA":Type=="本地" ? "\uE838" : Type=="已装" ? "\uECAA" : "\uE753";}}
+    public string Hue {get {return Risk?"#A25613":Type=="本地" ? "#996010" : Type=="已装" ? "#007866" : "#295CD0";}}
+    public string Tint {get {return Risk?"#FFF0DE":Type=="本地" ? "#FFF1D4" : Type=="已装" ? "#DDF6EE" : "#E6EFFF";}}
+    public string Kind {get {return Group!=null?Platform:Risk?"待核实":Type=="本地" ? (Portable?"便携程序":Guess?"待核对":"安装包") : Type=="已装" ? "已安装" : Source??(Rank>=4?"相关包":"WinGet");}}
 }
 public class Query {
     // First field is the WinGet query. Other fields are local names and search aliases.
@@ -153,7 +159,7 @@ public static class Engine {
             if(v.Contains("…"))continue;
             int rank=Math.Min(q.Score(name),q.Score(id));
             if(installed && rank>2)continue;
-            rows.Add(new Entry{Type=installed?"已装":"在线",Name=name,Target=id,Key=(installed?"i:":"p:")+id,
+            rows.Add(new Entry{Type=installed?"已装":"在线",Name=name,Target=id,Key=(installed?"i:":"p:")+id+"|"+v,
                 Version=v,NewVersion=installed?m.Groups[4].Value.Trim():"",Rank=rank});
         }
         if(!installed && output.Trim().Length>0 && rows.Count==0)throw new Exception("结果列可能被截断，请输入更完整的软件名。");
@@ -253,12 +259,12 @@ public static class Engine {
                         using(var reg=list.OpenSubKey(key)){
                             if(reg==null)continue;
                             string name=Value(reg,"DisplayName"),v=Value(reg,"DisplayVersion"),loc=Value(reg,"InstallLocation").Trim('"');
-                            if(name==""||!q.Match(name)||Value(reg,"SystemComponent")=="1")continue;
+                            if(name==""||(q!=null&&!q.Match(name))||Value(reg,"SystemComponent")=="1")continue;
                             string icon=Value(reg,"DisplayIcon");
-                            string exe=ResolveFile(name,icon,loc,ct);
+                            string exe=q==null?null:ResolveFile(name,icon,loc,ct);
                             loc=exe!=null?Path.GetDirectoryName(exe):SpecificFolder(CleanPath(loc));
                             bool launch=exe!=null && String.Equals(exe,CleanPath(icon),StringComparison.OrdinalIgnoreCase) && q.Match(Path.GetFileNameWithoutExtension(exe)) && !Setup.IsMatch(Path.GetFileName(exe));
-                            items.Add(new Entry{Type="已装",Name=name,Version=v,Vendor=Value(reg,"Publisher"),Key="r:"+name+"|"+v,Target=loc??"Windows 应用列表",ProgramFile=exe,Launch=launch?exe:null,Rank=q.Score(name),Site=Web(Value(reg,"URLInfoAbout"))});
+                            items.Add(new Entry{Type="已装",Name=name,Version=v,Vendor=Value(reg,"Publisher"),Key="r:"+name+"|"+v,Target=loc??"Windows 应用列表",ProgramFile=exe,Launch=launch?exe:null,Rank=q==null?0:q.Score(name),Site=Web(Value(reg,"URLInfoAbout")),Extra=q==null?icon:null});
                         }
                     }catch(OperationCanceledException){throw;}catch(Exception){}
                 }
@@ -338,10 +344,12 @@ public static class Engine {
         try{
             var f=new FileInfo(path);
             if(!f.Exists||f.Length==0||(f.Attributes & (FileAttributes.Offline|FileAttributes.ReparsePoint))!=0)return null;
-            string ver="",company="",desc="",info="",evidence=null;
+            string ver="",company="",desc="",info="",evidence=null,product=null,package=null;
             if(ext==".exe"||ext==".apk"){
                 var meta=ReadProperties(f,ext);
                 desc=meta.Description;company=meta.Company;ver=meta.Version;info=meta.Info;
+                product=meta.Fields.FirstOrDefault();
+                if(ext==".apk")package=meta.Fields.Skip(1).FirstOrDefault();
                 if(Excluded.IsMatch(desc))return null;
                 evidence=meta.Fields.FirstOrDefault(x=>!String.IsNullOrWhiteSpace(x)&&q.Match(x));
             }
@@ -360,6 +368,7 @@ public static class Engine {
             else if(guess&&!folderOnly)why+=" · 可能是普通程序，请核对文件";
             if(fromName)why+=" · 版本来自文件名";
             return new Entry{Type="本地",Target=path,Name=name,Key="l:"+path,Version=ver,Vendor=company,Bytes=f.Length,
+                Product=product,Package=package,FolderOnly=folderOnly,ByName=fromName,
                 Rank=folderOnly?5:(guess?6:0)+(inName?Math.Min(q.Score(name),q.Score(Path.GetFileNameWithoutExtension(name))):2),Guess=guess,Note=why};
         }catch(Exception){return null;}
     }
@@ -420,7 +429,7 @@ public static class Engine {
                 var self=new FileInfo(own);
                 if(self.Exists&&self.Extension.Equals(".exe",StringComparison.OrdinalIgnoreCase)){
                     seen.Add(own);
-                    found.Add(new Entry{Type="本地",Name=self.Name,Target=own,Key="l:"+own,Portable=true,Version=FileVersionInfo.GetVersionInfo(own).FileVersion,Bytes=self.Length,Note="寻包 · PackFinder 当前运行文件"});
+                    found.Add(new Entry{Type="本地",Product="PackFinder",Name=self.Name,Target=own,Key="l:"+own,Portable=true,Version=FileVersionInfo.GetVersionInfo(own).FileVersion,Bytes=self.Length,Note="寻包 · PackFinder 当前运行文件"});
                     emit(found.ToList());
                 }
             }
@@ -457,20 +466,24 @@ public static class Engine {
             var it=dirs.Dequeue();var d=it.Item1;int depth=it.Item2,prev;
             if(visited.TryGetValue(d,out prev)&&prev>=depth)continue;
             visited[d]=depth;
-            foreach(var f in Safe(d,true)){
-                ct.ThrowIfCancellationRequested();
-                if(Extensions.Contains(Path.GetExtension(f)))add(f,mode==1);
-                if(found.Count>=200)break;
-            }
             bool rootOrChild=downloadRoot!=null && (d==downloadRoot||Path.GetDirectoryName(d)==downloadRoot);
-            if(depth>0||rootOrChild)foreach(var sub in Safe(d,false)){
+            FileSystemInfo[] children;
+            try{children=new DirectoryInfo(d).GetFileSystemInfos();}
+            catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}catch(System.Security.SecurityException){continue;}catch(ArgumentException){continue;}
+            foreach(var sub in children){
                 ct.ThrowIfCancellationRequested();
-                string name=Path.GetFileName(sub);
+                if(sub is FileInfo){
+                    if(Extensions.Contains(sub.Extension))add(sub.FullName,mode==1);
+                    if(found.Count>=200)break;
+                    continue;
+                }
+                if(depth<=0&&!rootOrChild)continue;
+                string name=sub.Name;
                 if(Ignore.Contains(name))continue;
                 int next=depth-1;
                 if(rootOrChild && (q.Match(name)||Common.Contains(name,StringComparer.OrdinalIgnoreCase)))next=Math.Max(next,12);
                 if(next<0)continue;
-                try{if((File.GetAttributes(sub)&FileAttributes.ReparsePoint)==0)dirs.Enqueue(Tuple.Create(sub,next));}catch{}
+                try{if((sub.Attributes&FileAttributes.ReparsePoint)==0)dirs.Enqueue(Tuple.Create(sub.FullName,next));}catch{}
             }
         }
         if(found.Count<200)flush();

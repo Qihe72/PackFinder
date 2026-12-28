@@ -107,7 +107,7 @@ internal sealed class DownloadView {
             Update();complete=true;phase.Text=Job.Phase;phase.Foreground=Paint("#007866");
             progress.IsIndeterminate=false;progress.Value=100;progress.Foreground=Paint("#008B75");
             percent.Text="100%";percent.Foreground=Paint("#007866");speed.Text="";
-            info.Text="SHA256 与 WinGet 清单一致。安装包已保存，未运行。";
+            info.Text="SHA256 与来源记录一致。安装包已保存，未运行。";
             info.Foreground=Paint("#007866");primary.Content="定位安装包";
         }catch(OperationCanceledException){
             Update();phase.Text="已暂停";primary.Content=Job.Whole?"重新下载":"继续下载";speed.Text="";
@@ -115,8 +115,8 @@ internal sealed class DownloadView {
             progress.IsIndeterminate=false;
         }catch(Exception ex){
             Update();phase.Text="下载未完成";primary.Content="重试";speed.Text="";
-            progress.IsIndeterminate=false;secondary.Content="改用 WinGet";
-            info.Foreground=Paint("#A24F10");info.Text=ex.Message+"  可重试，或使用 WinGet 独立窗口。";
+            progress.IsIndeterminate=false;secondary.Content=fallback!=null?"改用 WinGet":"关闭";
+            info.Foreground=Paint("#A24F10");info.Text=ex.Message+(fallback!=null?"  可重试，或使用 WinGet 独立窗口。":"  请重试或核对原始发布页面。");
         }finally{
             pending=false;primary.IsEnabled=true;watch.Stop();timer.Stop();stop.Dispose();stop=null;
             if(closing&&View.IsVisible)View.Close();

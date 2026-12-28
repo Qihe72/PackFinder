@@ -25,7 +25,7 @@ internal sealed class Transfer {
     internal static bool Eligible(Entry e) {
         return e.OfflineAllowed && e.Url!=null && e.Url.StartsWith("https://",StringComparison.OrdinalIgnoreCase) &&
             Engine.Web(e.Url)!=null && Regex.IsMatch(e.Hash??"", @"\A[a-fA-F0-9]{64}\z") &&
-            Regex.IsMatch(new Uri(e.Url).AbsolutePath,@"(?i)\.(exe|msi|msix|msixbundle|appx|appxbundle|zip|msu|7z)$");
+                Regex.IsMatch(new Uri(e.Url).AbsolutePath,@"(?i)\.(exe|msi|msix|msixbundle|appx|appxbundle|zip|msu|7z|apk|ipa)$");
     }
     static string SafePart(string str,int max){
         string s=Regex.Replace(str??"",@"[^\p{L}\p{N}._+\- ]","_").Trim(' ','.');
