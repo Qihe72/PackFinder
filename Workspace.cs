@@ -32,7 +32,7 @@ public partial class Shell {
                 var choice=new MenuItem{Header=os,IsChecked=os==platform,Padding=new Thickness(10,6,12,6)};
                 choice.Click+=(a,b)=>{
                     if(plan!=null&&plan.ExplicitPlatform&&!plan.FileName&&Input.Text.Trim()==activeInput)
-                        Input.Text=plan.Name+(plan.Version!=""?" "+plan.Version:"")+(plan.Local?" 本地":"");
+                        Input.Text=plan.Name+(plan.Version!=""?" "+plan.Version:plan.History?" 历史版本":"")+(plan.Installed?" 已安装":plan.Local?" 本地":"");
                     SetPlatform(os);
                     if(IsSearching)Start();
                 };
