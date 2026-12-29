@@ -93,7 +93,7 @@ void main() {
     expect(find.text('官网 · www.netacad.com'), findsOneWidget);
     await t.tap(find.text('打开官网'));
     await t.pumpAndSettle();
-    expect(urls, ['https://www.netacad.com/cisco-packet-tracer']);
+    expect(urls, ['https://www.netacad.com/resources/lab-downloads']);
   });
   test('requested iOS version is never replaced by a generic website', () {
     final plan = SearchPlan('iOS 微信 8.0.9', 'iOS');
@@ -120,7 +120,7 @@ void main() {
       final p = SearchPlan(name, 'Windows');
       expect(
         p.query.homepage?.url,
-        'https://www.netacad.com/cisco-packet-tracer',
+        'https://www.netacad.com/resources/lab-downloads',
       );
       expect(p.display, 'Cisco Packet Tracer');
     }
