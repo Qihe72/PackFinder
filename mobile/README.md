@@ -1,10 +1,12 @@
-# 寻包手机版 2.1.0
+# 寻包手机版 2.1.1
 
 供个人试用，沿用寻包项目的非商用约定。Android 和 iOS 共用 Flutter 源码，独立于 Windows 便携版。
 
 ## 先找应用，再选版本
 
-- 首页直接输入名称，例如「微信」。默认查询当前平台，优先显示一个可信来源的最新稳定版。只有商店入口时会显示「打开商店」。点来源行可核对发布者、文件链接与校验值。
+- 首页输入「Packet Tracer」或「思科模拟器」，点「官网 · www.netacad.com」可核对地址，点「打开官网」进入 Cisco Networking Academy。Packet Tracer 是桌面软件，下载可能需要登录。
+- 普通搜索优先显示内置目录收录的官网。网站标题里出现“官网”不会自动获得标识。没有独立官网时，项目主页、商店和其他入口按实际来源显示。只有商店时点「打开商店」。
+- 有最新稳定版时，点版本号或来源查看安装包信息。指定旧版时优先匹配版本号，官网仍可单独打开。
 - 点「历史版本」或「版本记录」查看版本，再点版本号比较来源。搜「Windows 微信 3.9」会优先查找 3.9 系列。找不到时会提示，其他版本仍可手动查看。部分 WinGet 条目需要再读取安装包清单。
 - 点「其他来源」查看同版的其他下载入口和第三方线索。点「其他匹配应用」切换到其他匹配项。点返回键回到首页，再点搜索框可看到本次运行的最近搜索。
 - 选择「识别安装包」，授权单个文件即可查看可读信息。APK 和 EXE 支持读取包内信息，其他格式可按文件名、大小和 SHA256 核对。手机端不验证数字签名。
@@ -13,7 +15,7 @@
 
 ## Android 快速试用
 
-1. 把 PackFinder-Android-2.1.0.apk 传到 Android 7.0 或更新的手机，用系统文件管理器打开。仅在确认来源和文件完整性后，按系统提示允许本次安装。安装完成后可关闭该来源的安装权限。
+1. 把 PackFinder-Android-2.1.1.apk 传到 Android 7.0 或更新的手机，用系统文件管理器打开。仅在确认来源和文件完整性后，按系统提示允许本次安装。安装完成后可关闭该来源的安装权限。
 2. 打开「寻包」，输入 **Termux**，查看 Android 结果。点右上角「检索设置」，切换到 **iOS** 搜「微信」，或切换到 **Windows** 搜「CC Switch」。平台选择控制检索范围，跨平台下载的文件可以转存给其他设备。
 3. 点结果页右上角的筛选图标，选「可下载」并点「应用设置」，查看有文件地址的结果。点开条目先核对来源、文件名和版本。商店和部分网页会跳到外部应用，需要在对应页面继续操作。
 4. 进入「下载」查看进度、暂停或继续。完成后用「另存为」选择手机上的位置，或通过系统分享。卸载前请先把需要保留的文件另存到应用外。
@@ -21,7 +23,7 @@
 本次为 release 构建，使用 Android 测试签名。包名为 cn.packfinder.packfinder，支持 arm64-v8a、armeabi-v7a 和 x86_64。自行构建时签名可能不同，覆盖安装需要相同签名。源码包不包含签名私钥。
 
 本次 APK 的 SHA-256 为
-`1C9B4985E2C6C6A799FCBDAC06BA1F810A2F6FC6676F0A5A0A1FD5AB07F39B09`。Windows 可在文件所在目录用 PowerShell 运行 `Get-FileHash .\PackFinder-Android-2.1.0.apk` 核对。
+`BD719D9CDA85F3DC42F45E9C29C0BEEFB9FD29D58BA8CB155D6E83397CBC438B`。Windows 可在文件所在目录用 PowerShell 运行 `Get-FileHash .\PackFinder-Android-2.1.1.apk` 核对。
 
 ## 找回文件名看不出应用的安装包
 
@@ -47,9 +49,9 @@
 
 ## iPhone 构建与自签
 
-下载 [未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/PackFinder-iOS-2.1.0-unsigned.ipa) 后，可直接从第 3 步开始。也可以通过第 1 或第 2 步自行构建。工程最低部署目标为 iOS 13，签名工具可能另有系统版本要求。
+下载 [未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-iOS-2.1.1-unsigned.ipa) 后，可直接从第 3 步开始。也可以通过第 1 或第 2 步自行构建。工程最低部署目标为 iOS 13，签名工具可能另有系统版本要求。
 
-本版已通过 [GitHub Actions 的 macOS 构建](https://github.com/Qihe72/PackFinder/actions/runs/52429485061)。应用标识为 cn.packfinder.packfinder，支持 arm64。下载后可对照 [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/SHA256SUMS.txt) 检查原始文件。自行签名会改变文件摘要。
+本版已通过 [GitHub Actions 的 macOS 构建](https://github.com/Qihe72/PackFinder/actions/runs/52465293007)。应用标识为 cn.packfinder.packfinder，支持 arm64。下载后可对照 [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/SHA256SUMS.txt) 检查原始文件。自行签名会改变文件摘要。
 
 1. 有 Mac 时，安装 Xcode 和 Flutter 3.41.9，按 [Flutter 的 iOS 构建说明](https://docs.flutter.dev/deployment/ios) 配置环境。在手机工程目录（完整仓库中的 `mobile/`）执行 `flutter pub get` 和 `bash tool/build_ios.sh`。成功后文件位于 `build/ios/PackFinder-unsigned.ipa`。
 2. 使用云端时，在有写入权限的仓库或自己的 Fork 中，保留仓库根目录的 [iOS 工作流](../.github/workflows/ios.yml) 和 mobile 目录。手动进入 **Actions → PackFinder unsigned iOS → Run workflow**。工作流会运行检查和测试，再用 macOS 构建。成功后在本次运行的 Artifacts 下载 **PackFinder-iOS-unsigned** 并解压。构建产物保留 7 天。请先确认账号的 Actions 额度和费用。[手动运行说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
@@ -66,4 +68,4 @@ flutter test --no-pub
 flutter build apk --release
 ```
 
-成品位于 `build/app/outputs/flutter-apk/app-release.apk`。正式分发前应换成自己保管的发布签名。自动化用例覆盖单一推荐、历史版本排序、风险提示、商店入口、IPA 签名提示、本机跨平台筛选、多层目录、异常文件、别名、链接、两个屏幕宽度下的界面操作、不支持分段的下载和错误摘要拦截。可另行执行 `dart run tool/live.dart` 和 `dart run tool/transfer_live.dart` 探测公开来源及真实下载，后者会下载一份 Aegis 测试文件到 build/net-test。实际返回依赖网络及站点状态。Android 和 iPhone 均未进行真机测试。
+成品位于 `build/app/outputs/flutter-apk/app-release.apk`。正式分发前应换成自己保管的发布签名。自动化用例覆盖官网优先、iOS 浏览器跳转地址、仿冒域名、单一推荐、历史版本排序、风险提示、商店入口、IPA 签名提示、本机跨平台筛选、多层目录、异常文件、别名、链接、两个屏幕宽度下的界面操作、不支持分段的下载和错误摘要拦截。可另行执行 `dart run tool/live.dart` 和 `dart run tool/transfer_live.dart` 探测公开来源及真实下载，后者会下载一份 Aegis 测试文件到 build/net-test。实际返回依赖网络及站点状态。Android 和 iPhone 均未进行真机测试。

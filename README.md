@@ -6,11 +6,19 @@
 
 | 平台 | 版本 | 下载与使用 |
 | --- | --- | --- |
-| Windows 10 / 11 | 2.0.0 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-Windows-2.0.0.exe) · [使用说明](#windows-便携版) |
-| Android 7.0 及以上 | 2.1.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/PackFinder-Android-2.1.0.apk) · [手机版说明](mobile/README.md) |
-| iPhone | 2.1.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/PackFinder-iOS-2.1.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+| Windows 10 / 11 | 2.0.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-Windows-2.0.1.exe) · [使用说明](#windows-便携版) |
+| Android 7.0 及以上 | 2.1.1 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-Android-2.1.1.apk) · [手机版说明](mobile/README.md) |
+| iPhone | 2.1.1 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-iOS-2.1.1-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[手机版 2.1 源码与安装包](https://github.com/Qihe72/PackFinder/releases/tag/mobile-v2.1.0) · [手机版 SHA-256](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52429485061) · [Windows 2.0 源码与校验值](https://github.com/Qihe72/PackFinder/releases/tag/v2.0.0)
+[安装包和独立源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.1.1) · [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52465293007) · [扫码下载海报](PackFinder-Poster.png)
+
+## 官网优先
+
+搜「Packet Tracer」「Cisco Packet Tracer」或「思科模拟器」，会优先显示 **官网 · www.netacad.com**。点「打开官网」前往 [Cisco Networking Academy](https://www.netacad.com/cisco-packet-tracer)。这是桌面软件，下载可能需要登录。
+
+「官网」来自内置目录中与应用匹配的地址。没有收录时，寻包不会凭网页标题授予官网标识。项目主页、商店、第三方线索分别展示。指定版本仍按版本号匹配，官网入口本身不代表已找到该版本。
+
+[查看 Windows 搜索示例](Packet-Tracer-Windows.png)
 
 ## 常用搜索
 
@@ -26,7 +34,7 @@
 
 最新稳定版按当前平台已返回的版本记录判断，测试版和第三方线索不参与推荐。源站限流、附件失效、地区差异和版本记录缺失都会影响覆盖范围。App Store 仅提供当前可查版本。没有完整历史记录时可继续查看原始发布页。下载寻包自己的旧版本请访问[全部发行记录](https://github.com/Qihe72/PackFinder/releases)。
 
-![寻包 Windows 2.0 首页](界面预览.png)
+![寻包 Windows 2.0.1 首页](界面预览.png)
 
 ## 找回被改名的安装包
 
@@ -39,17 +47,17 @@
 
 只靠目录命中的 Windows 文件会标成「待核对」，详情会显示命中的目录。微信和 QQ 的公共收件目录不代表文件所属应用。没有可用文件信息、目录名和应用名也无关时，请按原始文件名或扩展名查找。所有识别信息都可能不完整或被伪造，不能代替签名或来源检查。
 
-## 手机版 2.1
+## 手机版 2.1.1
 
 打开应用就能搜索。输入「寻包」「微信」或「Termux」，默认查当前设备平台。点右上角可切换平台、开启深度检索或配置 API。选「识别安装包」可直接检查单个文件。
 
-结果页优先显示一个可核对来源的稳定版。点来源查看文件详情，点「历史版本」或「其他来源」继续比较。只有第三方线索时会提示风险，不推荐下载。
+已收录官网时，点「打开官网」访问原站。查到稳定版时点版本号查看同版来源和下载入口。点「历史版本」或「其他来源」继续比较。只有第三方线索时会提示风险，不推荐下载。
 
 | 首页 | 搜索结果 |
 | --- | --- |
-| <img src="PackFinder-2.1-home.png" width="280" alt="手机版首页"> | <img src="PackFinder-2.1-results.png" width="280" alt="手机版搜索结果示例"> |
+| <img src="PackFinder-2.1-home.png" width="280" alt="手机版首页"> | <img src="Packet-Tracer-Mobile.png" width="280" alt="手机版搜索结果示例"> |
 
-以上为 Flutter 渲染预览，版本和来源使用示例数据。
+以上为 Flutter 渲染预览，第三方来源使用示例数据。
 
 默认检索无需注册或付费 API。可自行配置兼容接口来扩展别名。下载支持暂停、重试和断点续传，实际能力取决于来源。请核对第三方文件的发布者与校验值。Android 包使用测试签名，iPhone 需自行签名。
 
