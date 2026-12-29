@@ -1,34 +1,41 @@
-PackFinder|寻包	https://github.com/Qihe72/PackFinder	cn.packfinder.packfinder		Qihe72/PackFinder
+PackFinder|寻包	https://github.com/Qihe72/PackFinder/releases/latest	cn.packfinder.packfinder		Qihe72/PackFinder
 WeChat|微信|Weixin|腾讯微信	https://weixin.qq.com/	com.tencent.mm	Tencent.WeChat.Universal
-QQ|腾讯QQ	https://im.qq.com/	com.tencent.mobileqq	Tencent.QQ.NT
-DingTalk|钉钉	https://www.dingtalk.com/	com.alibaba.android.rimet	Alibaba.DingTalk
+QQ|腾讯QQ	https://im.qq.com/download	com.tencent.mobileqq	Tencent.QQ.NT
+DingTalk|钉钉	https://www.dingtalk.com/download	com.alibaba.android.rimet	Alibaba.DingTalk
 WeCom|企业微信|WXWork	https://work.weixin.qq.com/	com.tencent.wework	Tencent.WeCom
 Chrome|谷歌浏览器|Google Chrome	https://www.google.com/chrome/	com.android.chrome	Google.Chrome
-Firefox|火狐|火狐浏览器	https://www.mozilla.org/firefox/	org.mozilla.firefox	Mozilla.Firefox
+Firefox|火狐|火狐浏览器	https://www.firefox.com/download/all/	org.mozilla.firefox	Mozilla.Firefox
 Telegram|电报	https://telegram.org/apps	org.telegram.messenger	Telegram.TelegramDesktop	telegramdesktop/tdesktop
 Termux|终端模拟器	https://termux.dev/	com.termux		termux/termux-app
-CC Switch|ccswitch	https://github.com/farion1231/cc-switch		farion1231.CC-Switch	farion1231/cc-switch
+CC Switch|ccswitch	https://github.com/farion1231/cc-switch/releases/latest		farion1231.CC-Switch	farion1231/cc-switch
 LocalSend|局域网快传	https://localsend.org/download	org.localsend.localsend_app	LocalSend.LocalSend	localsend/localsend
 VLC|VLC播放器	https://www.videolan.org/vlc/	org.videolan.vlc	VideoLAN.VLC
-Feishu|飞书	https://www.feishu.cn/	com.ss.android.lark	ByteDance.Feishu
-BaiduNetdisk|百度网盘|百度云	https://pan.baidu.com/	com.baidu.netdisk	Baidu.BaiduNetdisk
+Feishu|飞书	https://www.feishu.cn/download	com.ss.android.lark	ByteDance.Feishu
+BaiduNetdisk|百度网盘|百度云	https://pan.baidu.com/download	com.baidu.netdisk	Baidu.BaiduNetdisk
 Bilibili|哔哩哔哩|B站	https://app.bilibili.com/	tv.danmaku.bili	Bilibili.Bilibili
 Obsidian|黑曜石	https://obsidian.md/download	md.obsidian	Obsidian.Obsidian	obsidianmd/obsidian-releases
 VS Code|Visual Studio Code|vscode	https://code.visualstudio.com/download		Microsoft.VisualStudioCode
-7-Zip|7z	https://www.7-zip.org/		7zip.7zip	ip7z/7zip
+7-Zip|7z	https://www.7-zip.org/download.html		7zip.7zip	ip7z/7zip
 F-Droid|Fdroid	https://f-droid.org/	org.fdroid.fdroid
-NewPipe	https://newpipe.net/	org.schabi.newpipe		TeamNewPipe/NewPipe
-KDE Connect|KDE连接	https://kdeconnect.kde.org/	org.kde.kdeconnect_tp
+NewPipe	https://newpipe.net/#download	org.schabi.newpipe		TeamNewPipe/NewPipe
+KDE Connect|KDE连接	https://kdeconnect.kde.org/download.html	org.kde.kdeconnect_tp
 Tailscale	https://tailscale.com/download	com.tailscale.ipn	tailscale.tailscale	tailscale/tailscale
 Signal	https://signal.org/download/	org.thoughtcrime.securesms	OpenWhisperSystems.Signal	signalapp/Signal-Android
 Bitwarden|比特沃登	https://bitwarden.com/download/	com.x8bit.bitwarden	Bitwarden.Bitwarden	bitwarden/android
 RustDesk	https://rustdesk.com/	com.carriez.flutter_hbb	RustDesk.RustDesk	rustdesk/rustdesk
 KeePassDX	https://www.keepassdx.com/	com.kunzisoft.keepass.libre		Kunzisoft/KeePassDX
-Joplin	https://joplinapp.org/	net.cozic.joplin	Joplin.Joplin	laurent22/joplin
-Syncthing	https://syncthing.net/	com.nutomic.syncthingandroid	Syncthing.Syncthing	syncthing/syncthing
+Joplin	https://joplinapp.org/help/install/	net.cozic.joplin	Joplin.Joplin	laurent22/joplin
+Syncthing	https://syncthing.net/downloads/	com.nutomic.syncthingandroid	Syncthing.Syncthing	syncthing/syncthing
 FlorisBoard	https://florisboard.org/	dev.patrickgold.florisboard		florisboard/florisboard
 Aegis	https://getaegis.app/	com.beemdevelopment.aegis		beemdevelopment/Aegis
-TencentMeeting|腾讯会议|WeMeet	https://meeting.tencent.com/	com.tencent.wemeet	Tencent.TencentMeeting
+TencentMeeting|腾讯会议|WeMeet	https://meeting.tencent.com/download/	com.tencent.wemeet	Tencent.TencentMeeting
 Microsoft.Edge|Edge|Microsoft Edge|微软浏览器	https://www.microsoft.com/edge/download	com.microsoft.emmx	Microsoft.Edge
-Everything|文件搜索	https://www.voidtools.com/		voidtools.Everything
-Cisco Packet Tracer|Packet Tracer|思科 Packet Tracer|思科模拟器|思科网络模拟器	https://www.netacad.com/cisco-packet-tracer
+Everything|文件搜索	https://www.voidtools.com/downloads/		voidtools.Everything
+Cisco Packet Tracer|Packet Tracer|思科 Packet Tracer|思科模拟器|思科网络模拟器	https://www.netacad.com/resources/lab-downloads
+Node.js|nodejs|Node	https://nodejs.org/en/download		OpenJS.NodeJS.LTS	nodejs/node
+Go|Golang|Go语言	https://go.dev/dl/		GoLang.Go	golang/go
+Git|Git for Windows	https://git-scm.com/download/win		Git.Git	git-for-windows/git
+Python|Python3	https://www.python.org/downloads/windows/		Python.Python.3.12	python/cpython
+Eclipse Temurin|Temurin|Adoptium|OpenJDK	https://adoptium.net/temurin/releases/		EclipseAdoptium.Temurin.21.JDK	adoptium/temurin21-binaries
+Docker Desktop|DockerDesktop|Docker	https://www.docker.com/products/docker-desktop/		Docker.DockerDesktop
+Red Alert 2|红色警戒2|红警2|RA2|紅色警戒2|紅警2|Red Alert II|Command & Conquer Red Alert 2	https://store.steampowered.com/app/2229850/

@@ -9,6 +9,20 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Controls;
 using PackFinder;
+namespace PackFinder {
+    public partial class Shell {
+        internal void ExampleResults(Entry[] items){
+            Input.Text="微信";Begin(new Intent(Input.Text));
+            online.AddRange(items);Refresh();Results.SelectedIndex=0;
+        }
+        internal bool HasHistoryRows(){
+            return detail.Children.OfType<TextBlock>().Any(t=>t.Text.StartsWith("版本记录   "));
+        }
+        internal Button FindToggle(string prefix){
+            return detail.Children.OfType<Button>().Single(b=>b.Content.ToString().StartsWith(prefix));
+        }
+    }
+}
 class Checks {
     static void Check(bool ok,string label){Console.WriteLine((ok?"PASS ":"FAIL ")+label);if(!ok)throw new Exception(label);}
     static void Snap(Shell shell,string file){Snap(shell.Win,file);}
@@ -49,10 +63,23 @@ class Checks {
         for(int i=0;i<100&&Interlocked.Read(ref dialog.Job.Received)==0;i++)Pump(50);
         dialog.Update();Snap(dialog.View,"transfer");
         var buttons=((StackPanel)((StackPanel)dialog.View.Content).Children.OfType<StackPanel>().Last()).Children;
-        var primary=(Button)buttons[1];
+        var primary=buttons.OfType<Button>().Single(b=>b.Content.ToString()=="暂停");
+        var adaptive=((StackPanel)dialog.View.Content).Children.OfType<StackPanel>().SelectMany(p=>p.Children.OfType<CheckBox>()).Single();
+        Check(((StackPanel)((FrameworkElement)buttons[0]).Parent).DesiredSize.Width<=dialog.View.ActualWidth-46,"download actions fit window");
+        Check(buttons.OfType<Button>().Any(b=>b.Content.ToString()=="外部下载器"),"external downloader button present");
+        Check(!adaptive.IsEnabled&&buttons.OfType<Button>().Any(b=>b.Content.ToString()=="复制下载链接"),"download controls");
+        var concurrency=((StackPanel)dialog.View.Content).Children.OfType<StackPanel>().SelectMany(p=>p.Children.OfType<ComboBox>()).Single();
+        Check(dialog.SelectedConcurrency()==4&&!concurrency.IsEnabled,"default 4 concurrency locked while running");
         primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         for(int i=0;i<80&&dialog.Running;i++)Pump(50);
         Check(!dialog.Running&&primary.Content.ToString()=="继续下载","pause button");Snap(dialog.View,"paused");
+        Check(adaptive.IsEnabled&&concurrency.IsEnabled,"allow switching after pause");
+        concurrency.SelectedIndex=2;
+        Check(dialog.SelectedConcurrency()==16&&dialog.Job.IsExperimentalConcurrency,"16 concurrency marked experimental");
+        concurrency.SelectedIndex=1;
+        Check(dialog.SelectedConcurrency()==8&&!dialog.Job.IsExperimentalConcurrency,"8 concurrency selectable");
+        adaptive.IsChecked=false;
+        Check(!concurrency.IsEnabled,"concurrency disabled when adaptive off");
         Volatile.Write(ref hold,0);primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         for(int i=0;i<200&&dialog.Running;i++)Pump(50);
         Console.WriteLine("resume bytes="+dialog.Job.Resumed+" complete="+dialog.Complete+" label="+primary.Content);
@@ -60,7 +87,7 @@ class Checks {
             Snap(dialog.View,"resume-error");
             foreach(TextBlock l in ((StackPanel)dialog.View.Content).Children.OfType<TextBlock>())Console.WriteLine(l.Text);
         }
-        Check(dialog.Complete&&dialog.Job.Resumed>0&&primary.Content.ToString()=="定位安装包","resume and locate button");
+        Check(!dialog.Job.Adaptive&&dialog.Complete&&dialog.Job.Resumed>0&&primary.Content.ToString()=="定位安装包","resume and locate button");
         Snap(dialog.View,"complete");dialog.View.Close();
     }
     static void Lookup(string apk){
@@ -125,13 +152,17 @@ class Checks {
         });
     }
     static void V2(){
+        foreach(string s in new[]{"红色警戒2","红色警戒 2","红警2","Red Alert 2","RA2"}){
+            var game=new Intent(s);
+            Check(game.Version==""&&game.Query.Match("红警2安装包.zip")&&game.Query.Match("Red Alert 2 Setup.exe")&&game.Query.Match("RA2.exe")&&!game.Query.Match("红色警戒3.exe"),"title number and aliases "+s);
+        }
         var q=new Intent("微信 3.9");
         foreach(var phrase in new[]{"packet tracer","PacketTracer","Cisco Packet Tracer","思科模拟器","packet tracer 官网下载"}){
             var pt=new Intent(phrase);
             var pages=Sources.DirectoryPages(pt);
             pages.Add(new Entry{Type="在线",Name="官网",Source="第三方网站",Page="https://www.netacad.com.example.org",Risk=true,Version="99.0"});
             var cisco=AppGroup.Build(pages,pt).First();
-            Check(cisco.Website!=null&&cisco.Website.Page=="https://www.netacad.com/cisco-packet-tracer"&&cisco.Recommended==null,"official Cisco page "+phrase);
+            Check(cisco.Website!=null&&cisco.Website.Page==PageLinks.CiscoDownloads&&cisco.Recommended==null,"official Cisco page "+phrase);
         }
         Check(!new Intent("PackFinder").Known.HasWebsite,"GitHub project separate from vendor website");
         Check(Sources.DirectoryPages(new Intent("Packet Tracer Pro")).Count==0,"no partial website match");
@@ -178,14 +209,105 @@ class Checks {
     static void Click(Shell shell,string name){
         ((Button)shell.Win.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(90);
     }
+    static void WebChecks(bool live){
+        var page=new Uri("https://www.netacad.com/cisco-packet-tracer");
+        var html="<script>\"<a href='skip.exe'>\"</script><!--<a href='/other.msi'>--><a href='../good.msi?a=1&amp;b=2'>ok</a><a href='https://cdn.example.org/get.zip'>zip</a><a href='http://bad.example.org/file.exe'>bad</a><a href='https://evil.local/setup.exe'>local</a><a href='/good.msi?a=1&amp;b=2'>dup</a>";
+        var list=PageLinks.Extract(page,html);
+        Check(list.Count==2&&list[0].Query=="?a=1&b=2"&&list[1].Host=="cdn.example.org","HTML links resolved and deduplicated");
+        Check(PageLinks.PacketTracer(page)&&PageLinks.PacketTracer(new Uri(PageLinks.CiscoDownloads))&&!PageLinks.PacketTracer(new Uri("https://www.netacad.com/courses"))&&!PageLinks.PacketTracer(new Uri("https://www.netacad.com.example.org/cisco-packet-tracer")),"only Packet Tracer pages offer the Cisco resource hub");
+        Check(PageLinks.Advice(page).Contains("Cisco")&&!PageLinks.Cisco(new Uri("https://netacad.com.example.org")),"Cisco login help on exact domain");
+        Check(Shell.FromBrowser("https://example.org/a.msi?x=1#packfinder-send")=="https://example.org/a.msi?x=1"&&Shell.FromBrowser("http://example.org/#packfinder-send")==null,"extension handoff");
+        if(!live)return;
+        foreach(var u in new[]{page,new Uri("https://nodejs.org/dist/v22.12.0/")}){
+            try{DirectLink.Probe(u,x=>x.IdnHost==u.IdnHost,CancellationToken.None);throw new Exception("page treated as file");}
+            catch(PageLinks p){
+                Console.WriteLine(p.Page.IdnHost+" candidates "+p.Links.Count);
+                Check(PageLinks.Cisco(u)||p.Links.Any(x=>x.AbsolutePath.EndsWith(".msi")),"live website recognized "+u.IdnHost);
+            }
+        }
+    }
+    static void BridgeTests(){
+        var url="https://example.org/app.msi?tag=test";
+        using(var bytes=new MemoryStream()){
+            var b=Encoding.UTF8.GetBytes("{\"url\":\""+url+"\"}");
+            var writer=new BinaryWriter(bytes);writer.Write(b.Length);writer.Write(b);bytes.Position=0;
+            Check(Bridge.Read(bytes)==url,"native origin message decode");
+        }
+        var id=Guid.NewGuid().ToString("N");
+        string got=null;
+        using(var c=new CancellationTokenSource(9000)){
+            var listen=Bridge.Listen(s=>{got=s;return true;},c.Token,id);
+            try{
+                Check(Bridge.Send(id,url)&&got==url,"extension message via current-user pipe");
+                Check(!Bridge.Send(id,"file:///C:/test.exe"),"non-HTTPS pipe message rejected");
+            }finally{c.Cancel();listen.GetAwaiter().GetResult();}
+        }
+    }
+    static void Automatic(Shell shell,bool extension=false){
+        shell.DirectSaveFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"auto",Guid.NewGuid().ToString("N").Substring(0,6));
+        var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(200)};
+        bool started=false;int ticks=0;
+        timer.Tick+=(s,e)=>{
+            var w=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x.Owner==shell.Win);
+            if(++ticks>210){timer.Stop();if(w!=null)w.Close();return;}
+            if(w==null||started||extension)return;
+            var panel=(StackPanel)((ScrollViewer)w.Content).Content;
+            panel.Children.OfType<TextBox>().Single().Text="5fa43604523be95f8e73c4c98337a5c2bf02450a6525ad25ec2926e464e6bcef";
+            started=true;panel.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        shell.Input.Text="https://nodejs.org/dist/v22.12.0/node-v22.12.0-x64.msi";
+        timer.Start();if(extension)shell.DirectDialog(shell.Input.Text,true);else shell.Start();timer.Stop();
+        Check((extension||started)&&ticks<=210,extension?"extension enters download without click":"single confirmation enters download");
+        bool captured=false;
+        for(int i=0;i<600;i++){
+            Pump(200);
+            var view=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x.Owner==shell.Win&&x.TaskbarItemInfo!=null);
+            if(!captured&&view!=null&&view.TaskbarItemInfo.ProgressValue>0.25&&view.TaskbarItemInfo.ProgressValue<0.95){
+                view.UpdateLayout();Snap(view,"download-progress");captured=true;
+            }
+            if(Directory.Exists(shell.DirectSaveFolder)&&Directory.GetFiles(shell.DirectSaveFolder,"*.msi",SearchOption.AllDirectories).Length==1){
+                if(view!=null){Pump(350);Snap(view,"download-result");}
+                using(var sha=System.Security.Cryptography.SHA256.Create())
+                using(var input=File.OpenRead(Directory.GetFiles(shell.DirectSaveFolder,"*.msi",SearchOption.AllDirectories).Single()))
+                    Check(BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant()=="5fa43604523be95f8e73c4c98337a5c2bf02450a6525ad25ec2926e464e6bcef","automatic save of verified MSI");
+                return;
+            }
+        }
+        throw new Exception("automatic download did not finish");
+    }
+    static void CiscoDialog(Shell shell){
+        var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(200)};
+        bool ok=false;int ticks=0;
+        timer.Tick+=(s,e)=>{
+            var w=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x.Owner==shell.Win);
+            if(++ticks>180){timer.Stop();if(w!=null)w.Close();return;}
+            if(w==null)return;
+            var panel=(StackPanel)((ScrollViewer)w.Content).Content;
+            var button=panel.Children.OfType<Button>().Single();
+            if(!button.IsEnabled)return;
+            ok=button.Content.ToString()=="打开 Cisco 官方下载中心"&&panel.Children.OfType<TextBlock>().Any(x=>x.Text.Contains("Cisco 网页"));
+            timer.Stop();w.UpdateLayout();Snap(w,"cisco-dialog");w.Close();
+        };
+        shell.Input.Text="https://www.netacad.com/cisco-packet-tracer";timer.Start();shell.DirectDialog(shell.Input.Text,true);
+        timer.Stop();Check(ok,"Cisco page stays in app and waits for handoff");
+    }
     static void Views(Shell shell){
+        shell.ExampleResults(new[]{Package("Tencent.WeChat.Universal","4.10.1"),Package("Tencent.WeChat.Universal","4.9.12")});
+        Pump(150);Check(!shell.HasHistoryRows(),"history collapsed by default");Snap(shell,"p0-results");
+        shell.FindToggle("其他来源与版本").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(90);
+        Check(shell.HasHistoryRows(),"expand history without network");
+        shell.FindToggle("收起其他来源").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(90);
+        Check(!shell.HasHistoryRows(),"collapse history");Click(shell,"Home");
         Click(shell,"History");
         Check(((TextBlock)shell.Win.FindName("Welcome")).Text.Contains("版本"),"version entrance");
         Click(shell,"Home");Click(shell,"OnDevice");WaitFor(shell,12);
         Check(shell.Results.Items.Count>0&&shell.Results.Items.OfType<Entry>().All(e=>e.Type=="已装"),"local applications entrance");
         Click(shell,"Home");shell.Inspect(typeof(Checks).Assembly.Location);WaitFor(shell,10);
         Check(shell.Results.Items.OfType<Entry>().Single().Hash.Length==64,"identify entry computes SHA256");
-        Snap(shell,"identify");Click(shell,"Home");
+        Snap(shell,"identify");
+        shell.Inspect(typeof(Checks).Assembly.Location,new string('0',64));WaitFor(shell,10);
+        Check(shell.Results.Items.OfType<Entry>().Single().RiskInfo.HashConflict,"selected external file verifies against reference");
+        Click(shell,"Home");
         Check(((Grid)shell.Win.FindName("Landing")).IsVisible,"return to landing");
     }
     [STAThread] static int Main(string[] args){
@@ -193,6 +315,16 @@ class Checks {
             string apk=args.Length>1&&args[0]=="lookup"?Path.GetFullPath(args[1]):null;
             Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
             if(args.Length>0&&args[0]=="lookup"){Lookup(apk);return 0;}
+            if(args.Length>0&&args[0]=="catalog"){
+                var entry=new Entry{Target=Path.Combine(Environment.SystemDirectory,"cmd.exe"),Name="cmd.exe"};
+                PackageInspector.Verify(entry,CancellationToken.None,null);
+                Console.WriteLine(entry.Signature);
+                Check(entry.SignatureInfo.Status==SignatureStatus.Valid,"Windows system file signature");return 0;
+            }
+            if(args.Length>0&&args[0]=="bridge"){BridgeTests();return 0;}
+            if(args.Length>0&&args[0]=="web"){WebChecks(args.Length>1);return 0;}
+            if(args.Length>0&&args[0]=="direct"){TransferTests.Direct(args.Length>1);return 0;}
+            if(args.Length>0&&args[0]=="node-live"){TransferTests.NodeMirror();return 0;}
             if(args.Length>0&&args[0]=="transfer"){TransferTests.Run(args.Length>1&&args[1]=="live");return 0;}
             if(args.Length>0&&args[0]=="time"){Timed();return 0;}
             if(args.Length>0&&args[0]=="v2"){V2();return 0;}
@@ -236,6 +368,8 @@ class Checks {
                 shell.Win.ShowActivated=false;shell.Win.ShowInTaskbar=false;shell.Win.Show();Pump(220);
             }
             Snap(shell,"home");Console.WriteLine("Home rendered");
+            if(args.Length>0&&args[0]=="automatic"){Automatic(shell,args.Length>1);app.Shutdown();return 0;}
+            if(args.Length>0&&args[0]=="cisco-dialog"){CiscoDialog(shell);app.Shutdown();return 0;}
             if(args.Length>0&&args[0]=="views"){Views(shell);app.Shutdown();return 0;}
             if(args.Length>0)CheckView(shell);
             if(args.Length>0 && (args[0]=="real"||args[0]=="real-ui")){

@@ -10,12 +10,16 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("PackFinder")]
 [assembly: System.Reflection.AssemblyTitle("寻包 · PackFinder")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.3.0")]
 
 namespace PackFinder {
 public class Entry {
+    internal DirectLink Direct;
     public string Source,Platform,Product,Package,Page,Extra,Signature,Stamp,SizeText;
-    public bool Risk,Preview,FolderOnly,ByName,External;
+    public string MirrorUrl,MirrorSource,MirrorNote,StoreUrl,ExpectedHash,ExpectedPublisher;
+    public SignatureVerdict SignatureInfo;
+    public RiskVerdict RiskInfo;
+    public bool Risk,Preview,FolderOnly,ByName,External,UseMirror;
     public AppGroup Group;
     public string Channel {get{return Source??(Type=="本地"?"本机文件":Type=="已装"?"已安装":"WinGet");}}
     public string SystemName {get{return Platform??(Type=="本地"?PackageInspector.Platform(Target):"Windows");}}
@@ -119,6 +123,11 @@ public static class Engine {
         if(!Regex.IsMatch(e.Target,@"^[\w][\w+.-]*$")) throw new Exception("软件包标识不完整，请按全名重搜。");
         return verb+" --id "+Quote(e.Target)+" --exact --source winget";
     }
+    internal static string InstallCommand(Entry e){
+        if(!Regex.IsMatch(e.Target??"", @"\A[A-Za-z0-9][A-Za-z0-9._+-]*\z")||
+           !Regex.IsMatch(e.Version??"", @"\A[A-Za-z0-9][A-Za-z0-9._+-]*\z"))return null;
+        return "winget "+PackageArgs("install",e)+" --version "+Quote(e.Version);
+    }
     internal const int CommandTimeout=75;
     public static string Run(string args,CancellationToken ct,int seconds=CommandTimeout) {
         ct.ThrowIfCancellationRequested();
@@ -179,6 +188,7 @@ public static class Engine {
         e.OfflineAllowed=Regex.IsMatch(Field(data,"Offline Distribution Supported|Supports Offline Distribution|支持脱机分发|支援離線散發"),"^(true|yes|是)$",RegexOptions.IgnoreCase)
             && !Regex.IsMatch(data,@"(?im)^\s*(?:Agreements|Package Agreements|协议|套件合約|程序包协议)\s*[:：]");
         e.Vendor=Field(data,"Publisher|发布者|發行者");
+        Sources.AttachMirror(e);
         e.Loaded=true;
     }
     static string Value(RegistryKey k,string field){return Convert.ToString(k.GetValue(field));}

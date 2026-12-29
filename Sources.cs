@@ -59,14 +59,126 @@ internal static class Sources {
         return new Entry{Type="在线",Name=FixedName(q),Key=channel+"|"+page+"|"+version,Source=channel,Page=page,Target=new Uri(page).IdnHost,
             Version=version,Platform=os,Vendor=vendor,Risk=risk,Loaded=true,Rank=risk?5:0};
     }
+    internal sealed class MirrorCandidate {
+        internal string Url, SourceName, Note;
+        internal bool Enabled=true;
+    }
+    // Only exact verified same-file mirrors are mapped, and ONLY when a valid 64-hex upstream SHA-256 is known.
+    // Docker Desktop intentionally has NO mirror mapping (no authoritative domestic same-file mirror).
+    internal static MirrorCandidate ResolveMirror(string officialUrl, string expectedSha256) {
+        if (VerificationPolicy.NormalizeSha256(expectedSha256) == null) return null;
+        string safe = Safe(officialUrl);
+        if (safe == null) return null;
+        Uri u = new Uri(safe);
+        if (u.Query.Length > 0 || u.Fragment.Length > 0) return null;
+        string host = u.IdnHost.ToLowerInvariant();
+        string path = u.AbsolutePath;
+        if (path.Contains("..")) return null;
+        MirrorCandidate found = null;
+        if (host == "nodejs.org" && Regex.IsMatch(path, @"^/dist/(v\d+\.\d+\.\d+)/node-\1-[A-Za-z0-9._+-]+\.(msi|zip)$", RegexOptions.IgnoreCase)) {
+            found = new MirrorCandidate {
+                Url = "https://mirrors.cloud.tencent.com/nodejs-release" + path.Substring("/dist".Length),
+                SourceName = "腾讯云镜像",
+                Note = "nodejs.org/dist 同文件镜像 · 须与原始发布记录或包管理器清单比对 SHA-256"
+            };
+        } else if ((host == "go.dev" || host == "dl.google.com") && Regex.IsMatch(path, @"^(?:/dl|/go)/go\d+\.\d+(?:\.\d+)?\.windows-[A-Za-z0-9._+-]+\.(msi|zip)$", RegexOptions.IgnoreCase)) {
+            string file = path.Substring(path.LastIndexOf('/') + 1);
+            found = new MirrorCandidate {
+                Url = "https://mirrors.aliyun.com/golang/" + file,
+                SourceName = "阿里云镜像",
+                Note = "go.dev/dl 同文件镜像 · 须与原始发布记录或包管理器清单比对 SHA-256"
+            };
+        } else {
+            Match git = Regex.Match(path, @"^/git-for-windows/git/releases/download/(v\d+\.\d+\.\d+(?:\.windows\.\d+)?)/([A-Za-z0-9._+-]+\.(?:exe|7z\.exe|zip))$", RegexOptions.IgnoreCase);
+            if (host == "github.com" && git.Success) {
+                found = new MirrorCandidate {
+                    Url = "https://repo.huaweicloud.com/git-for-windows/" + git.Groups[1].Value + "/" + git.Groups[2].Value,
+                    SourceName = "华为云镜像",
+                    Note = "Git for Windows 同文件镜像 · 须与原始发布记录或包管理器清单比对 SHA-256"
+                };
+            } else if ((host == "www.python.org" || host == "python.org") && Regex.IsMatch(path, @"^/ftp/python/(\d+\.\d+\.\d+)/python-\1(?:-amd64|-arm64)?\.exe$", RegexOptions.IgnoreCase)) {
+                found = new MirrorCandidate {
+                    Url = "https://repo.huaweicloud.com" + path.Substring("/ftp".Length),
+                    SourceName = "华为云镜像",
+                    Note = "python.org/ftp 同文件镜像 · 须与原始发布记录或包管理器清单比对 SHA-256"
+                };
+            } else {
+                Match temurin = Regex.Match(path, @"^/adoptium/temurin(\d+)-binaries/releases/download/[^/]+/(OpenJDK\d+U-(jdk|jre)_(x64|aarch64)_windows_hotspot_[A-Za-z0-9._+-]+\.(?:msi|zip))$", RegexOptions.IgnoreCase);
+                if (host == "github.com" && temurin.Success) {
+                    string major = temurin.Groups[1].Value;
+                    string file = temurin.Groups[2].Value;
+                    string kind = temurin.Groups[3].Value.ToLowerInvariant();
+                    string arch = temurin.Groups[4].Value.ToLowerInvariant();
+                    found = new MirrorCandidate {
+                        Url = "https://mirrors.tuna.tsinghua.edu.cn/Adoptium/" + major + "/" + kind + "/" + arch + "/windows/" + file,
+                        SourceName = "清华 TUNA 镜像", Enabled=false,
+                        Note = "Adoptium/Temurin 同文件镜像候选（待实测） · 须与原始发布记录或包管理器清单比对 SHA-256"
+                    };
+                }
+            }
+        }
+        return found != null && Safe(found.Url) != null ? found : null;
+    }
+    internal static string UpstreamChecksumUrl(string officialUrl) {
+        string safe = Safe(officialUrl);
+        if (safe == null) return null;
+        Uri u = new Uri(safe);
+        string host = u.IdnHost.ToLowerInvariant();
+        string path = u.AbsolutePath;
+        if (path.Contains("..")) return null;
+        Match node = Regex.Match(path, @"^/dist/(v\d+\.\d+\.\d+)/node-", RegexOptions.IgnoreCase);
+        if (host == "nodejs.org" && node.Success)
+            return "https://nodejs.org/dist/" + node.Groups[1].Value + "/SHASUMS256.txt";
+        if ((host == "go.dev" || host == "dl.google.com") && Regex.IsMatch(path, @"^(?:/dl|/go)/go\d+\.\d+", RegexOptions.IgnoreCase))
+            return "https://go.dev/dl/?mode=json";
+        if ((host == "www.python.org" || host == "python.org") && Regex.IsMatch(path, @"^/ftp/python/\d+\.\d+\.\d+/", RegexOptions.IgnoreCase))
+            return "https://www.python.org/downloads/release/python-"+path.Split('/')[3].Replace(".","")+"/";
+        Match gh = Regex.Match(path, @"^/([^/]+/[^/]+)/releases/download/([^/]+)/", RegexOptions.IgnoreCase);
+        if (host == "github.com" && gh.Success) {
+            if (path.IndexOf("/adoptium/temurin", StringComparison.OrdinalIgnoreCase) == 0)
+                return safe + ".sha256.txt";
+            return "https://github.com/" + gh.Groups[1].Value + "/releases/tag/" + gh.Groups[2].Value;
+        }
+        if (host == "desktop.docker.com")
+            return "https://docs.docker.com/desktop/release-notes/";
+        return null;
+    }
+    internal static void AttachMirror(Entry e) {
+        if (e == null) return;
+        e.MirrorSource=e.MirrorUrl=e.MirrorNote=null;
+        if(e.Risk||!Transfer.Eligible(e))return;
+        MirrorCandidate m = ResolveMirror(e.Url, e.Hash);
+        if (m == null||!m.Enabled) return;
+        e.MirrorUrl = m.Url;
+        e.MirrorSource = m.SourceName;
+        e.MirrorNote = m.Note;
+    }
+    static readonly HashSet<string> StoreCatalog = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "VS Code", "Visual Studio Code", "Node.js", "Python", "Telegram", "Firefox",
+        "Obsidian", "Bitwarden", "VLC", "Docker Desktop", "QQ", "WeChat", "DingTalk", "Feishu", "Bilibili"
+    };
+    internal static string StoreSearchUrl(Product p) {
+        if (p == null || !StoreCatalog.Contains(p.Name)) return null;
+        return "https://apps.microsoft.com/search?query=" + Enc(p.Name);
+    }
     internal static List<Entry> DirectoryPages(Intent q){
         var r=new List<Entry>();
         var p=q.Known;
         if(p!=null){
             if(Safe(p.Home)!=null){
-                var page=Page(q,p.HasWebsite?"官网":"项目主页",p.Home,q.Platform);
+                var page=Page(q,p.Id=="redalert2"?"Steam 商店":p.HasWebsite?"官网":"项目主页",p.DownloadPage(q.Platform),q.Platform);
+                if(p.Id=="redalert2"){page.Platform="Windows";page.Extra="EA 发行 · 商店页面，安装可能需要购买或登录";}
                 if(p.Id=="ciscopackettracer")page.Extra="Cisco Networking Academy · 桌面版，下载可能需要登录";
                 r.Add(page);
+            }
+            if(q.Platform=="Windows"||q.Platform=="全部"){
+                string store=StoreSearchUrl(p);
+                if(store!=null){
+                    var st=Page(q,"Microsoft Store",store,"Windows","Microsoft");
+                    st.StoreUrl=store;
+                    st.Extra="微软商店搜索入口 · 请核对发布者";
+                    r.Add(st);
+                }
             }
             if(p.Android!=""&&p.Id!="packfinder"&&(q.Platform=="Android"||q.Platform=="全部")){
                 var item=Page(q,"Google Play","https://play.google.com/store/apps/details?id="+Enc(p.Android),"Android");
@@ -182,7 +294,9 @@ internal static class Sources {
     }
     internal static List<Entry> Search(Intent q,string suffix,CancellationToken ct){
         string key=q.Name+" "+(q.Platform=="全部"?"":q.Platform+" ")+q.Version+" "+suffix;
-        return ParseSearch(Get("https://html.duckduckgo.com/html/?q="+Enc(key),ct),q);
+        string html=Get("https://html.duckduckgo.com/html/?q="+Enc(key),ct);
+        if(Regex.IsMatch(html,"(?i)anomaly-modal|challenge-form|unfortunately, bots"))throw new IOException("请求受限");
+        return ParseSearch(html,q);
     }
     internal static List<Entry> Archive(Intent q,CancellationToken ct){
         var rows=new List<Entry>();
@@ -255,6 +369,7 @@ internal static class Sources {
         e.Url=link;e.Bytes=size;e.Preview=tag.Pre||Releases.IsPreview(file);
         if(Regex.IsMatch(digest??"",@"^[a-fA-F0-9]{64}$"))e.Hash=digest;
         e.OfflineAllowed=!e.Risk&&e.Hash!=null;
+        if(e.OfflineAllowed)AttachMirror(e);
         return e;
     }
     internal static List<Entry> ParseAssets(string html,Intent q,string repo,Tag tag){

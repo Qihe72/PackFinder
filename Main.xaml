@@ -1,5 +1,5 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="寻包  ·  PackFinder" Width="1130" Height="790" AllowDrop="True" MinWidth="860" MinHeight="605" WindowStartupLocation="CenterScreen"
+ Title="寻包  ·  PackFinder" Width="1130" Height="790" AllowDrop="True" MinWidth="940" MinHeight="605" WindowStartupLocation="CenterScreen"
  Background="#F4F6FA" Foreground="#17263D" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
  <Window.Resources>
   <Style TargetType="Button">
@@ -52,6 +52,8 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <DockPanel Margin="0,0,0,17">
    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+    <Button x:Name="Bridge" Content="浏览器接入" Padding="7,4" ToolTip="启用或关闭 Chrome / Edge 扩展的右键发送功能" Background="White" Margin="0,0,6,0"/>
+    <Button x:Name="PasteBrowser" Content="粘贴链接" Background="#EFF4FF" Foreground="#235BCA" Margin="0,0,12,0" ToolTip="粘贴浏览器扩展发送的网址或复制的下载链接"/>
     <CheckBox x:Name="Net" IsChecked="True" Content="联网搜索" VerticalContentAlignment="Center" VerticalAlignment="Center" Margin="0,0,15,0" FontSize="13" Foreground="#405675" ToolTip="关闭后只查本地文件和 Windows 安装记录"/>
     <CheckBox x:Name="Deep" IsChecked="False" Content="深度检索" VerticalContentAlignment="Center" VerticalAlignment="Center" Margin="0,0,15,0" FontSize="13" Foreground="#405675" ToolTip="额外查询论坛、网盘和更多发布记录"/>
     <Button x:Name="Scope" Content="常用目录   ▾" Background="White" ToolTip="选择本地搜索范围"/>
@@ -69,7 +71,7 @@
     <TextBlock Text="寻包" FontSize="23" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,10,1"/>
     <TextBlock Text="PackFinder" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="#697C95" VerticalAlignment="Center" Margin="0,3,0,0"/>
     <Border Background="#DFE9FF" CornerRadius="6" VerticalAlignment="Center" Margin="9,4,0,0" Padding="7,2">
-     <TextBlock Text="2.0.1" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="12" Foreground="#2450C2"/>
+     <TextBlock x:Name="VersionBadge" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="12" Foreground="#2450C2"/>
     </Border>
     <Button x:Name="Home" Background="Transparent" Foreground="#235BCA" Margin="12,0,0,0" Content="返回首页" Visibility="Collapsed"/>
    </StackPanel>
@@ -81,8 +83,8 @@
     <Button DockPanel.Dock="Right" x:Name="Platform" Content="Windows   ▾" Height="39" Background="#F1F5FB" Margin="2,0,9,0" MinWidth="106" ToolTip="选择在线搜索平台"/>
     <Button DockPanel.Dock="Right" x:Name="Clear" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" Background="White" Margin="0,0,5,0" Visibility="Collapsed" ToolTip="清空"/>
     <Grid>
-        <TextBlock x:Name="Hint" Text="输入应用名、文件名或指定版本，例如「微信 3.9」" Foreground="#8493A9" FontSize="16" VerticalAlignment="Center"/>
-     <TextBox x:Name="QueryBox" BorderThickness="0" Background="Transparent" FontSize="17" VerticalContentAlignment="Center" Foreground="#152941" MaxLength="110"/>
+        <TextBlock x:Name="Hint" Text="搜索应用、版本，或粘贴官网网址 / 下载链接" Foreground="#8493A9" FontSize="16" VerticalAlignment="Center"/>
+     <TextBox x:Name="QueryBox" BorderThickness="0" Background="Transparent" FontSize="17" VerticalContentAlignment="Center" Foreground="#152941" MaxLength="0"/>
     </Grid>
    </DockPanel>
   </Border>

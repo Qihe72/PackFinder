@@ -41,6 +41,8 @@ public partial class Shell {
     public Shell(){
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))Win=(Window)XamlReader.Load(stream);
+        var build=Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyFileVersionAttribute>().Version;
+        Get<TextBlock>("VersionBadge").Text=new Version(build).ToString(3);
         Win.MaxHeight=Math.Max(605,SystemParameters.WorkArea.Height);
         Win.Width=Math.Min(Win.Width,SystemParameters.WorkArea.Width-20);
         Input=Get<TextBox>("QueryBox"); Results=Get<ListBox>("Results");detail=Get<StackPanel>("Detail");
@@ -48,17 +50,18 @@ public partial class Shell {
         Get<Button>("Go").Click+=(s,e)=>{if(pending>0&&query!=null&&Input.Text.Trim()==activeInput)Stop();else Start();};
         Get<Button>("Clear").Click+=(s,e)=>{Input.Clear();Input.Focus();};
         Get<Button>("Scope").Click+=(s,e)=>ChooseScope();
-        Get<CheckBox>("Net").Click+=(s,e)=>{Get<CheckBox>("Deep").IsEnabled=Online;if(IsSearching)Start();else if(query==null)Landing(history);};
+        Get<CheckBox>("Net").Click+=(s,e)=>{Get<CheckBox>("Deep").IsEnabled=Online;if(IsSearching)Start();else if(query==null)Landing(history);else if(inspecting)Draw(Current);};
         Get<Button>("WebButton").Click+=(s,e)=>{
             if(query==null||plan==null)return;
-            OpenSite(plan.Known!=null&&plan.Known.HasWebsite?plan.Known.Home:"https://www.bing.com/search?q="+Uri.EscapeDataString(plan.Name+" "+plan.Platform+" 官网 下载"));
+            OpenSite(plan.Known!=null&&(plan.Known.HasWebsite||plan.Known.Home.EndsWith("/releases/latest"))?plan.Known.DownloadPage(plan.Platform):"https://www.bing.com/search?q="+Uri.EscapeDataString(plan.Name+" "+plan.Platform+" 官网 下载"));
         };
+        Get<Button>("PasteBrowser").Click+=(s,e)=>PasteBrowser();
         Input.TextChanged+=(s,e)=>{
             bool empty=Input.Text.Trim().Length==0;
             Get<TextBlock>("Hint").Visibility=Input.Text.Length>0?Visibility.Hidden:Visibility.Visible;
             Get<Button>("Clear").Visibility=empty?Visibility.Collapsed:Visibility.Visible;
             if(empty)Reset();
-            else Get<Button>("Go").Content=pending>0&&Input.Text.Trim()==activeInput?"停止":"搜索";
+            else Get<Button>("Go").Content=DirectLink.LooksLike(Input.Text)?"检测链接":pending>0&&Input.Text.Trim()==activeInput?"停止":"搜索";
         };
         Input.KeyDown+=(s,e)=>{
             if(e.Key==Key.Enter){e.Handled=true;Start();}
@@ -91,7 +94,7 @@ public partial class Shell {
         };
         Win.Closed+=(s,e)=>{cancel.Cancel();if(infoCancel!=null)infoCancel.Cancel();clock.Stop();};
         Win.Loaded+=(s,e)=>Input.Focus();
-        Reset();
+        Reset();SetupBridge();
     }
     public static Button Btn(string label,Action click){
         var b=new Button{Content=label};
@@ -120,7 +123,7 @@ public partial class Shell {
     }
     void Tick(){
         bool waiting=pending>0&&watch.Elapsed.TotalSeconds>8&&netStatus=="正在查 WinGet"&&scanStatus!="正在查找文件";
-        elapsed.Text=(pending==0?"共 "+rows.Count+" 条  ·  ":waiting?"等待 WinGet  ·  ":"搜索中  ·  ")+watch.Elapsed.TotalSeconds.ToString("0.0")+" 秒";
+        elapsed.Text=(pending==0?(filter==0?groups.Count+" 个应用 · "+groups.Sum(g=>g.Items.Count)+" 条记录":"共 "+rows.Count+" 条")+"  ·  ":waiting?"等待 WinGet  ·  ":"搜索中  ·  ")+watch.Elapsed.TotalSeconds.ToString("0.0")+" 秒";
     }
     void Stop(){
         cancel.Cancel();pending=0;watch.Stop();clock.Stop();Get<Button>("Go").Content="搜索";
@@ -134,6 +137,8 @@ public partial class Shell {
         elapsed.Text="Ctrl + K   聚焦搜索";Refresh();
     }
     public void Start(){
+        if(DirectLink.LooksLike(Input.Text)){DirectDialog(Input.Text.Trim(' '));return;}
+        if(Input.Text.Length>110||Input.Text.Contains("://")){MessageBox.Show(Win,"请输入完整下载链接或不超过 110 字符的名称。","寻包");return;}
         var p=new Intent(Input.Text,platform,history);
         var q=p.Query;
         if(q.Terms.Length==0 || q.Raw.StartsWith("-") || q.Raw.Contains("\"") || q.Raw.Any(Char.IsControl)){
@@ -150,7 +155,7 @@ public partial class Shell {
         int scope=mode;string dir=folder;
         filter=p.Local?1:p.Installed?2:0;
         Get<Button>("WebButton").Visibility=net?Visibility.Visible:Visibility.Collapsed;
-        Get<Button>("WebButton").Content=p.Known!=null&&p.Known.HasWebsite?"打开官网  ↗":"搜索官网  ↗";
+        Get<Button>("WebButton").Content=p.Known!=null&&p.Known.HasWebsite?"官网下载  ↗":p.Known!=null&&p.Known.Home.EndsWith("/releases/latest")?"项目下载  ↗":"搜索官网  ↗";
         netStatus=net?"联网搜索":"仅本机";
         if(!p.Installed){
             pending++;scanStatus="正在查找文件";
@@ -180,7 +185,7 @@ public partial class Shell {
         string hint=inspecting?"安装包识别":browsing?"本机应用":plan.Summary;
         if(providers.ContainsKey("WinGet")&&providers["WinGet"]=="暂不可用")netStatus="WinGet 不可用";
         int unavailable=providers.Count(x=>x.Value=="暂不可用"||x.Value=="请求受限"||x.Value=="超时");
-        status.Text=String.Join("    ·    ",new[]{hint,scanStatus,netStatus,listStatus,unavailable>0?unavailable+" 个来源未完成":""}.Where(x=>!String.IsNullOrEmpty(x)));
+        status.Text=String.Join("    ·    ",new[]{unavailable>0?unavailable+" 个来源未完成（悬停查看）":"",hint,scanStatus,netStatus,listStatus}.Where(x=>!String.IsNullOrEmpty(x)));
         status.ToolTip=status.Text+"\n"+String.Join("\n",providers.Select(x=>x.Key+"   "+x.Value));
     }
     List<Entry> MergeInstalled(){
@@ -332,15 +337,21 @@ public partial class Shell {
             Line();
             if(!e.Loaded)ActionButton("正在获取下载信息…",()=>{},true).IsEnabled=false;
             else if(Transfer.Eligible(e)){
-                ActionButton("只下载安装包",()=>Download(e),true).ToolTip="可暂停、续传并校验，下载主安装包";
+                ActionButton("只下载安装包",()=>{e.UseMirror=false;Download(e);},true).ToolTip="官方源优先，可暂停、续传并校验主安装包";
             }else{
                 Text("未确认可离线分发的直链、格式或校验值，下载交由 WinGet 处理。",12,"#62748B",false,6);
                 ActionButton("用 WinGet 下载",()=>Operation(e,true),true);
             }
             ActionButton(installed==null?"通过 WinGet 安装":"通过 WinGet 更新",()=>Operation(e,false));
             var action=Actions();
+            if(Transfer.EligibleMirror(e))ActionButton("从"+(e.MirrorSource??"镜像")+"下载",()=>{e.UseMirror=true;Download(e);},false,action).ToolTip=e.MirrorNote;
             if(Transfer.Eligible(e))ActionButton("WinGet 下载",()=>Operation(e,true),false,action).ToolTip="使用独立终端，按 WinGet 规则下载清单和依赖";
-            if(e.Url!=null)ActionButton("复制直链",()=>Copy(e.Url),false,action).ToolTip=e.Url;
+            if(e.Url!=null){
+                ActionButton("复制下载链接",()=>CopyLink(e.Url),false,action);
+                ExternalMenuButton(e.Url,e.Hash,action);
+            }
+            string command=Engine.InstallCommand(e);
+            if(command!=null)ActionButton("复制安装命令",()=>Copy(command),false,action).ToolTip=command;
             if(e.Site!=null)ActionButton("访问主页  ↗",()=>OpenSite(e.Site),false,action).ToolTip=e.Site;
             ActionButton("复制 ID",()=>Copy(e.Target),false,action);
             if(e.Note!=null)ActionButton("重试获取详情",()=>{e.Note=null;e.Loaded=false;Select();});
@@ -353,7 +364,17 @@ public partial class Shell {
         Text(msg,13,"#007568",true,8);
     }
     void Jump(Entry item){filter=3;Refresh();Results.SelectedItem=item;Results.ScrollIntoView(item);}
-    void Copy(string value){Clipboard.SetText(value);status.Text="已复制    "+value;status.ToolTip=status.Text;}
+    internal static bool CopyDownloadLink(Window owner,string value){
+        Uri u;
+        if(!Uri.TryCreate(value,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo.Length>0)
+            throw new Exception("没有可复制的 HTTPS 下载链接。");
+        if((u.Query.Length>0||u.Fragment.Length>0)&&MessageBox.Show(owner,"链接可能含临时凭据，可能过期或通过剪贴板同步。仅供本人使用，确认复制？","寻包",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return false;
+        Clipboard.SetText(value);return true;
+    }
+    void CopyLink(string value){
+        if(CopyDownloadLink(Win,value))status.ToolTip=status.Text="已复制下载链接 · "+new Uri(value).IdnHost;
+    }
+    void Copy(string value){Clipboard.SetText(value);status.Text="已复制";status.ToolTip=status.Text;}
     static void OpenSite(string url){string link=Engine.Web(url);if(link!=null)Process.Start(new ProcessStartInfo(link){UseShellExecute=true});}
     static void OpenFolder(string path){if(Directory.Exists(path))Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),Engine.Quote(path)){UseShellExecute=false});}
     [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
@@ -373,13 +394,13 @@ public partial class Shell {
     HashSet<string> active=new HashSet<string>();
     readonly Dictionary<string,DownloadView> downloads=new Dictionary<string,DownloadView>(StringComparer.OrdinalIgnoreCase);
     bool exiting;
-    void Download(Entry e){
+    void Download(Entry e,string defaultDir=null){
         if(exiting)return;
         DownloadView existing;
-        var key=e.Target+"|"+e.Version+"|"+e.Hash;
+        var key=e.Direct==null?e.Target+"|"+e.Version+"|"+e.Hash:e.Direct.Key(e.Hash);
         if(downloads.TryGetValue(key,out existing)){existing.Show();return;}
         if(active.Contains(e.Target)){MessageBox.Show(Win,"WinGet 正在处理这个软件。","寻包");return;}
-        var dir=Pick("选择保存位置。要断点续传，请选择上次的同一位置。",Engine.Downloads);
+        var dir=defaultDir??Pick("选择保存位置。要断点续传，请选择上次的同一位置。",Engine.Downloads);
         if(dir==null)return;
         var task=new DownloadView(Win,e,dir,Reveal,e.IsWinget?(Action)(()=>Operation(e,true)):null);
         downloads[key]=task;
@@ -418,7 +439,8 @@ public partial class Shell {
     }
 }
 public static class Program {
-    [STAThread] public static void Main(){
+    [STAThread] public static void Main(string[] args){
+        if(args.Length>0&&args[0].StartsWith("chrome-extension://",StringComparison.Ordinal)){Bridge.Forward(args[0]);return;}
         try{
             var app=new Application();
             app.DispatcherUnhandledException+=(s,e)=>{MessageBox.Show(e.Exception.Message,"寻包");e.Handled=true;};

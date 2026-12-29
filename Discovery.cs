@@ -13,7 +13,11 @@ public class Product {
     public string Name{get{return Names[0];}}
     public string Display{get{return Id=="ciscopackettracer"?Name:Names.Skip(1).FirstOrDefault(n=>Regex.IsMatch(n,@"[\u4e00-\u9fff]"))??Name;}}
     public string Id{get{return Query.Norm(Name);}}
-    public bool HasWebsite{get{return Sources.Safe(Home)!=null&&!new Uri(Home).IdnHost.Equals("github.com",StringComparison.OrdinalIgnoreCase);}}
+    public string DownloadPage(string platform){
+        if(Id=="wechat"&&platform=="Windows")return "https://pc.weixin.qq.com/";
+        return Home;
+    }
+    public bool HasWebsite{get{return Id!="redalert2"&&Sources.Safe(Home)!=null&&!new Uri(Home).IdnHost.Equals("github.com",StringComparison.OrdinalIgnoreCase);}}
     internal static readonly List<Product> All=Load();
     static List<Product> Load(){
         var result=new List<Product>();
@@ -85,6 +89,7 @@ public class Intent {
         }
         Name=q; Known=Product.Find(q); Query=new Query(Known==null?q:Known.Name);
         if(Known!=null){
+            if(Known.Id=="redalert2")Query.Terms=Known.Names.Select(PackFinder.Query.Norm).ToArray();
             Query.Terms=Query.Terms.Concat(new[]{Known.Android,Known.Winget,q}.Where(x=>!String.IsNullOrWhiteSpace(x)).Select(PackFinder.Query.Norm)).Distinct().ToArray();
         }
     }

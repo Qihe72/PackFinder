@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "寻包 · 网页取包",
+  "version": "1.2.1",
+  "description": "右键链接交给寻包下载，或提取当前网页的候选安装包。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "nativeMessaging",
+    "clipboardWrite",
+    "storage"
+  ],
+  "optional_permissions": [
+    "downloads"
+  ],
+  "action": {
+    "default_title": "用寻包查找安装包",
+    "default_popup": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1amq7CSPaKT3P+lXiCxV34cRjEuPV+loirP2C6/QtRscgtWanbAjDomWC7FLfWZKtYlCAtVE7LsNatJnzFVLeZyhupyYlUmWm6q26OEBTnyKHzcu9Ualb/FfoYfIEKPFYxVjQzI74zWdOCxqIqzL5QzaAqtW0GrxTFFJUdwLfT0/SX0xzed0Yh4zCiJ4tnWzyvJPp+6vdOmVMk0e4DePb4ham3CxWEbkMKgKEpMh8gHR6SaW/uOJBgJO5NJEWRNXUConetfJsk565noILfah+PE18fe9KYZlkUev059fvdYwTAByU5yKG8o6KzIX75rxhbI8irUIOqKU9D7a8+MxcQIDAQAB",
+  "background": {
+    "service_worker": "worker.js"
+  }
+}

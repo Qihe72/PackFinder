@@ -6,15 +6,15 @@
 
 | 平台 | 版本 | 下载与使用 |
 | --- | --- | --- |
-| Windows 10 / 11 | 2.0.1 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-Windows-2.0.1.exe) · [使用说明](#windows-便携版) |
-| Android 7.0 及以上 | 2.1.1 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-Android-2.1.1.apk) · [手机版说明](mobile/README.md) |
-| iPhone | 2.1.1 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-iOS-2.1.1-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+| Windows 10 / 11 | 2.0.3 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Windows-2.0.3.exe) · [含扩展的便携包](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Windows-2.0.3.zip) · [使用说明](#windows-便携版) |
+| Android 7.0 及以上 | 2.1.2 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Android-2.1.2.apk) · [手机版说明](mobile/README.md) |
+| iPhone | 2.1.2 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-iOS-2.1.2-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[安装包和独立源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.1.1) · [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52465293007) · [扫码下载海报](PackFinder-Poster.png)
+[安装包和独立源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.1.2) · [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52570990359) · [扫码下载海报](PackFinder-Poster.png)
 
 ## 官网优先
 
-搜「Packet Tracer」「Cisco Packet Tracer」或「思科模拟器」，会优先显示 **官网 · www.netacad.com**。点「打开官网」前往 [Cisco Networking Academy](https://www.netacad.com/cisco-packet-tracer)。这是桌面软件，下载可能需要登录。
+搜「Packet Tracer」「Cisco Packet Tracer」或「思科模拟器」，会优先显示 **官网 · www.netacad.com**。点「官网下载」前往 [Cisco Networking Academy](https://www.netacad.com/cisco-packet-tracer)。这是桌面软件，下载可能需要登录。
 
 「官网」来自内置目录中与应用匹配的地址。没有收录时，寻包不会凭网页标题授予官网标识。项目主页、商店、第三方线索分别展示。指定版本仍按版本号匹配，官网入口本身不代表已找到该版本。
 
@@ -47,7 +47,7 @@
 
 只靠目录命中的 Windows 文件会标成「待核对」，详情会显示命中的目录。微信和 QQ 的公共收件目录不代表文件所属应用。没有可用文件信息、目录名和应用名也无关时，请按原始文件名或扩展名查找。所有识别信息都可能不完整或被伪造，不能代替签名或来源检查。
 
-## 手机版 2.1.1
+## 手机版 2.1.2
 
 打开应用就能搜索。输入「寻包」「微信」或「Termux」，默认查当前设备平台。点右上角可切换平台、开启深度检索或配置 API。选「识别安装包」可直接检查单个文件。
 
@@ -65,6 +65,11 @@ Flutter 工程位于 [mobile](mobile/)，包括移动端源码、测试和构建
 
 ## Windows 便携版
 
+**用浏览器下载**　解压带扩展的便携包，在 Chrome 或 Edge 加载 extension 目录，打开新版寻包并启用「浏览器接入」。旧版用户需要重新接入，以便浏览器找到新版 EXE。[查看操作说明](快速上手.md)
+
+右键发送后立即解析。只对符合严格路径规则的 Node.js、Python、Go 安装包自动保存。跨域跳转、来源存疑或登录限制需要额外处理。扩展的「自动识别安装包」默认关闭，开启后会使用下载权限，直接在官网点下载即可。点「交给寻包下载」才会暂停浏览器任务。寻包不会导入浏览器 Cookie。官网路径、有效签名与摘要一致分别说明不同信息，运行前请核对预期发布者。
+
+
 双击「寻包.exe」，输入软件名，按 Enter。无需安装本工具，无需管理员权限。软件包安装时 Windows 可能单独请求权限。
 
 ## 怎么用
@@ -81,10 +86,10 @@ Flutter 工程位于 [mobile](mobile/)，包括移动端源码、测试和构建
 
 1. 选中在线结果，核对名称、版本及下载域名。点击“只下载安装包”，选择一个保存位置。寻包会在里面创建以软件包 ID 和版本命名的子目录。下载时可以继续搜索其他软件。
 2. 点击“暂停”，随后点“继续下载”。即使已退出寻包，下次找到同一版本并选择**原来选的上级保存位置**，也能复用相同校验值对应的分段。例如原来选择了桌面，下次仍选桌面，无需进入自动生成的子目录。
-3. 支持续传的服务器最多同时下载四个分段。若某段连接超时、速度持续过低或提前中断，寻包会尝试重新连接，每段最多重试四次。服务器不支持分段时会显示“单连接下载”，中断后须从头开始。网络异常时可点击“重试”或“改用 WinGet”。
+3. 支持续传的服务器默认最多同时下载四个分段，另可选择 8 路或实验性 16 路。任务栏同步显示进度。若某段连接超时、速度持续过低或提前中断，寻包会尝试重新连接，每段最多重试四次。服务器不支持分段时会显示“单连接下载”，中断后须从头开始。网络异常时可点击“重试”或“改用 WinGet”。
 4. 下载过程中保留以 .pf- 开头的分段目录。合并时建议留出约两倍文件大小的空间。完成并通过来源记录的 SHA256 校验后才会生成安装文件，并清理本次分段。若不再继续，请关闭任务后再清理相应的分段目录。已有同名文件且校验不符时，寻包不会覆盖它。
 
-内置下载支持允许离线分发的 WinGet 包和内置项目的 GitHub 附件，需要 HTTPS 地址、支持的文件后缀及有效 SHA256。需要依赖项或清单时选“WinGet 下载”。仅有“用 WinGet 下载”按钮时，会继续使用原有终端流程，终端任务不支持寻包的暂停按钮。旧版 WinGet 留下的半成品不能接入新版续传。
+清单模式支持允许离线分发的 WinGet 包和内置项目的 GitHub 附件，需要 HTTPS 地址、支持的文件后缀及有效 SHA256。需要依赖项或清单时选“WinGet 下载”。仅有“用 WinGet 下载”按钮时，会继续使用原有终端流程，终端任务不支持寻包的暂停按钮。旧版 WinGet 留下的半成品不能接入新版续传。
 
 ## 范围与限制
 
