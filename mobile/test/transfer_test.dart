@@ -53,6 +53,32 @@ void main() {
         p.close();
       });
       try {
+        final pinned = LocalTransfer(
+          Hit(
+            'test',
+            'local',
+            'Android',
+            'https://example.org',
+            file: 'https://example.org/pinned.apk',
+            hash: sha256.convert(utf8.encode('test')).toString(),
+          ),
+          dir,
+          () {},
+          uri,
+        );
+        await pinned.cache.create();
+        await File('${pinned.cache.path}/0.part').writeAsString('test');
+        await File('${pinned.cache.path}/task.json').writeAsString(
+          jsonEncode({
+            ...pinned.record,
+            'total': 4,
+            'etag': '"new"',
+            'destination': 'previous-signed-url',
+          }),
+        );
+        await pinned.start();
+        expect(pinned.complete, isTrue);
+        expect(pinned.reused, 4);
         for (final flag in [false, true]) {
           weak = flag;
           final hit = Hit(

@@ -243,10 +243,13 @@ class Transfer {
           probe = await retry(() => request(null, null));
         }
       }
+      // Signed CDN redirects can rotate. Only a pinned file digest permits
+      // reuse across destinations, with a mandatory final SHA-256 check.
+      final pinned = RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(item.hash);
       if (!ranges ||
           old['total'] != total ||
-          old['etag'] != validator ||
-          old['destination'] != targetId ||
+          (!pinned &&
+              (old['etag'] != validator || old['destination'] != targetId)) ||
           old['file'] != item.file ||
           old['hash'] != item.hash) {
         await for (final entry in cache.list(followLinks: false)) {
