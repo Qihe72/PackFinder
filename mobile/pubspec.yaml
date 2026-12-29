@@ -1,7 +1,7 @@
 name: packfinder
 description: 寻包 · 跨平台软件检索与下载
 publish_to: none
-version: 2.0.0+3
+version: 2.1.0+4
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

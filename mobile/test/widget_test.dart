@@ -155,6 +155,11 @@ void main() {
           );
       await t.pumpWidget(const Finder());
       await t.pumpAndSettle();
+      expect(find.text('识别安装包'), findsOneWidget);
+      expect(find.text('深度检索'), findsNothing);
+      expect(find.text('Windows'), findsNothing);
+      await t.tap(find.byTooltip('检索设置'));
+      await t.pumpAndSettle();
       expect(find.text('深度检索'), findsOneWidget);
       await t.ensureVisible(find.text('Windows'));
       await t.pumpAndSettle();
@@ -163,8 +168,6 @@ void main() {
       await t.ensureVisible(find.text('Android'));
       await t.pumpAndSettle();
       await t.tap(find.text('Android'));
-      await t.pumpAndSettle();
-      await t.tap(find.byTooltip('检索设置'));
       await t.pumpAndSettle();
       await t.tap(find.text('联网搜索'));
       await t.pumpAndSettle();

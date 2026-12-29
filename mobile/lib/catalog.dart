@@ -336,7 +336,7 @@ class Ai {
 class Catalog {
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 9)
-    ..userAgent = 'PackFinder/2.0';
+    ..userAgent = 'PackFinder/2.1';
   bool closed = false;
   void close() {
     closed = true;

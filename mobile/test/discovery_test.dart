@@ -159,9 +159,7 @@ void main() {
     );
     await t.pumpWidget(const Finder());
     await t.pumpAndSettle();
-    await t.tap(find.text('历史版本'));
-    await t.pumpAndSettle();
-    expect(find.text('想找哪个版本？'), findsOneWidget);
+    expect(find.text('历史版本'), findsNothing);
     await t.ensureVisible(find.text('识别安装包'));
     await t.tap(find.text('识别安装包'));
     await t.pumpAndSettle();

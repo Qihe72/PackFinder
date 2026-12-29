@@ -15,12 +15,14 @@ const ink = Color(0xff152b44),
     muted = Color(0xff596f87),
     teal = Color(0xff007963),
     amber = Color(0xff9f5306),
-    paper = Color(0xfff3f6fb);
+    paper = Color(0xfff7f9fd);
+const resultFilters = ['应用', '可下载', '本机', '待核实', '全部来源'];
 const ch = MethodChannel('packfinder/device');
 void main() => runApp(const Finder());
 
 class Finder extends StatelessWidget {
-  const Finder({super.key});
+  const Finder({super.key, this.createCatalog});
+  final Catalog Function()? createCatalog;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: '寻包',
@@ -58,7 +60,7 @@ class Finder extends StatelessWidget {
         ),
       ),
     ),
-    home: const Home(),
+    home: Home(createCatalog: createCatalog),
   );
 }
 
@@ -100,7 +102,8 @@ Widget pill(String t, Color c) => Container(
 );
 
 class Home extends StatefulWidget {
-  const Home({super.key});
+  const Home({super.key, this.createCatalog});
+  final Catalog Function()? createCatalog;
   @override
   State<Home> createState() => _HomeState();
 }
@@ -110,6 +113,7 @@ class _HomeState extends State<Home> {
   SearchPlan? plan;
   Hit? selected;
   bool historyMode = false;
+  String? selectedGroup;
   final input = TextEditingController(), localInput = TextEditingController();
   final local = <Hit>[],
       installed = <Hit>[],
@@ -153,12 +157,14 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    focus.addListener(redraw);
     initialize();
   }
 
   @override
   void dispose() {
     searcher?.close();
+    focus.removeListener(redraw);
     focus.dispose();
     input.dispose();
     localInput.dispose();
@@ -373,7 +379,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Future<void> search([String? next]) async {
+  Future<void> search([String? next, int activeFilter = 0]) async {
     final term = (next ?? input.text).trim();
     if (next != null) input.text = term;
     final parsed = SearchPlan(term, os, history: historyMode);
@@ -383,7 +389,7 @@ class _HomeState extends State<Home> {
     }
     FocusScope.of(context).unfocus();
     searcher?.close();
-    final c = Catalog();
+    final c = widget.createCatalog?.call() ?? Catalog();
     searcher = c;
     plan = parsed;
     if (parsed.explicitPlatform) os = parsed.platform;
@@ -392,7 +398,8 @@ class _HomeState extends State<Home> {
     setState(() {
       last = term;
       tab = 0;
-      filter = parsed.offline ? 2 : 0;
+      selectedGroup = null;
+      filter = activeFilter;
       busy = remote;
       results.clear();
       sources.clear();
@@ -429,6 +436,7 @@ class _HomeState extends State<Home> {
   }
 
   void clear() {
+    focus.unfocus();
     searcher?.close();
     setState(() {
       busy = false;
@@ -554,7 +562,7 @@ class _HomeState extends State<Home> {
   void details(Hit h) {
     final app = h.url.startsWith('app:');
     void act(VoidCallback work) {
-      Navigator.pop(context);
+      Navigator.of(context).popUntil((route) => route.isFirst);
       work();
     }
 
@@ -705,7 +713,9 @@ class _HomeState extends State<Home> {
         model = TextEditingController(text: ai.model),
         key = TextEditingController(text: ai.key);
     String area = region;
-    bool access = online;
+    bool access = online, thorough = deep;
+    String target = os;
+    int category = filter;
     sheet(
       StatefulBuilder(
         builder: (ctx, refresh) => Column(
@@ -713,12 +723,32 @@ class _HomeState extends State<Home> {
           children: [
             label('检索设置', size: 22, bold: true),
             gap(),
+            label('平台', bold: true),
+            gap(6),
+            choose(platforms, target, (v) => refresh(() => target = v)),
+            if (last.isNotEmpty) ...[
+              gap(),
+              label('显示结果', bold: true),
+              gap(6),
+              choose(
+                resultFilters,
+                resultFilters[category],
+                (v) => refresh(() => category = resultFilters.indexOf(v)),
+              ),
+            ],
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: access,
               onChanged: (v) => refresh(() => access = v),
               title: const Text('联网搜索'),
               subtitle: const Text('仅向来源发送关键词。本机列表和目录留在设备上。'),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('深度检索'),
+              subtitle: const Text('补充历史记录、论坛和网盘线索'),
+              value: access && thorough,
+              onChanged: access ? (v) => refresh(() => thorough = v) : null,
             ),
             DropdownButtonFormField<String>(
               initialValue: area,
@@ -734,25 +764,43 @@ class _HomeState extends State<Home> {
               onChanged: (v) => area = v!,
             ),
             gap(20),
-            label('AI 别名扩展  ·  可选', bold: true, size: 16),
-            gap(5),
-            label(
-              '无需 API 即可免费检索。配置后，深度检索会把软件名发送到指定的 OpenAI 兼容接口，调用可能产生费用。配置只在本次运行中保留。',
-              size: 13,
-              color: muted,
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              title: label('AI 别名扩展 · 可选', bold: true),
+              children: [
+                gap(5),
+                label(
+                  '无需 API 即可免费检索。配置后，深度检索会把软件名发送到指定的 OpenAI 兼容接口，调用可能产生费用。配置只在本次运行中保留。',
+                  size: 13,
+                  color: muted,
+                ),
+                for (final pair in [
+                  (endpoint, '完整 HTTPS 地址，如 …/v1/chat/completions'),
+                  (model, '模型名称'),
+                  (key, 'API Key'),
+                ])
+                  TextField(
+                    controller: pair.$1,
+                    obscureText: pair.$1 == key,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: pair.$2,
+                      filled: false,
+                    ),
+                  ),
+                gap(),
+                TextButton(
+                  onPressed: () {
+                    endpoint.clear();
+                    model.clear();
+                    key.clear();
+                  },
+                  child: const Text('清空接口信息'),
+                ),
+              ],
             ),
-            for (final pair in [
-              (endpoint, '完整 HTTPS 地址，如 …/v1/chat/completions'),
-              (model, '模型名称'),
-              (key, 'API Key'),
-            ])
-              TextField(
-                controller: pair.$1,
-                obscureText: pair.$1 == key,
-                enableSuggestions: false,
-                autocorrect: false,
-                decoration: InputDecoration(labelText: pair.$2, filled: false),
-              ),
             gap(),
             FilledButton(
               onPressed: () async {
@@ -769,25 +817,34 @@ class _HomeState extends State<Home> {
                   return;
                 }
                 if (!mounted) return;
+                if (last.isNotEmpty && plan?.filename == true && target != os) {
+                  await confirm('文件类型已确定', '文件名按扩展名查找。请返回首页，再切换搜索平台。', '知道了');
+                  return;
+                }
                 Navigator.pop(context);
+                final changed = target != os;
+                final rerun =
+                    changed ||
+                    deep != thorough ||
+                    access != online ||
+                    area != region ||
+                    ai.endpoint != url ||
+                    ai.model != model.text.trim() ||
+                    ai.key != key.text.trim();
                 setState(() {
+                  os = target;
+                  deep = thorough;
+                  filter = category;
                   online = access;
                   region = area;
                   ai.endpoint = url;
                   ai.model = model.text.trim();
                   ai.key = key.text.trim();
                 });
-                if (last.isNotEmpty) search(last);
+                if (last.isNotEmpty && rerun)
+                  search(changed ? plan!.withoutPlatform : last, category);
               },
               child: const Text('应用设置'),
-            ),
-            TextButton(
-              onPressed: () {
-                endpoint.clear();
-                model.clear();
-                key.clear();
-              },
-              child: const Text('清空接口信息'),
             ),
           ],
         ),
@@ -869,7 +926,7 @@ class _HomeState extends State<Home> {
                 ),
                 gap(4),
                 Icon(
-                  h.file.isEmpty
+                  h.file.isEmpty || h.risky
                       ? Icons.chevron_right
                       : Icons.download_outlined,
                   size: 20,
@@ -939,7 +996,9 @@ class _HomeState extends State<Home> {
         .toList(),
   );
   Widget searchPage() {
-    final list = results.values
+    if (last.isEmpty) return landing();
+    final current = plan!;
+    final hits = results.values
         .where(
           (h) => switch (filter) {
             1 => h.file.isNotEmpty && !h.risky,
@@ -949,179 +1008,113 @@ class _HomeState extends State<Home> {
           },
         )
         .toList();
-    list.sort((a, b) {
-      final score = a.score.compareTo(b.score);
-      return score != 0 ? score : b.date.compareTo(a.date);
-    });
-    const filters = ['应用', '可下载', '本机文件', '待核实', '全部来源'];
-    final grouped = filter == 0 && plan != null && list.isNotEmpty;
-    final apps = grouped ? AppGroup.build(list, plan!) : <AppGroup>[];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(17, 4, 17, 30),
+    final groups = AppGroup.build(hits, current);
+    final chosen =
+        groups.where((g) => g.id == selectedGroup).firstOrNull ??
+        groups.firstOrNull;
+    final compact =
+        filter != 0 || current.offline || (!online && hits.isNotEmpty);
+    final extras = groups.where((g) => g != chosen).toList();
+    return Column(
       children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: Colors.white,
-            border: Border.all(color: const Color(0xffcad9f2)),
-          ),
-          padding: const EdgeInsets.all(6),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(3, 7, 3, 8),
           child: Row(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: input,
-                  focusNode: focus,
-                  maxLength: 90,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (v) => search(),
-                  onChanged: (_) => redraw(),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    prefixIcon: const Icon(Icons.search_rounded, color: muted),
-                    hintText: historyMode ? '应用名或指定版本' : '应用名、文件名或版本',
-                    hintStyle: const TextStyle(fontSize: 15, color: muted),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                    suffixIcon: input.text.isEmpty
-                        ? null
-                        : IconButton(
-                            onPressed: clear,
-                            icon: const Icon(Icons.close, size: 17),
-                          ),
-                  ),
-                ),
+              IconButton(
+                tooltip: '返回搜索',
+                onPressed: clear,
+                icon: const Icon(Icons.arrow_back_rounded),
               ),
-              FilledButton(
-                onPressed: busy && last == input.text.trim()
-                    ? () {
-                        searcher?.close();
-                        setState(() => busy = false);
-                      }
-                    : () => search(),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 17),
+              Expanded(child: searchBox(small: true)),
+              IconButton(
+                tooltip: '筛选',
+                onPressed: settings,
+                icon: Badge(
+                  isLabelVisible: filter != 0 || deep || !online,
+                  child: const Icon(Icons.tune_rounded),
                 ),
-                child: Text(busy && last == input.text.trim() ? '停止' : '搜索'),
               ),
             ],
           ),
         ),
-        gap(),
-        choose(platforms, os, (v) {
-          final current = plan;
-          if (current != null && current.filename && v != current.platform) {
-            msg('文件名按扩展名查找，清空搜索后可切换平台');
-            return;
-          }
-          setState(() => os = v);
-          if (last.isNotEmpty) search(current?.withoutPlatform ?? last);
-        }),
-        gap(),
-        card(
-          Row(
+        if (busy) const LinearProgressIndicator(minHeight: 2) else gap(2),
+        Expanded(
+          child: ListView(
+            key: ValueKey((last, filter, selectedGroup)),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
             children: [
-              Icon(Icons.travel_explore_rounded, color: deep ? blue : muted),
-              gap(10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    label(online ? '深度检索' : '仅搜索本机', bold: true),
-                    label(
-                      online ? '补充更多旧版、论坛和网盘线索' : '在设置中开启联网搜索',
-                      color: muted,
-                      size: 12,
+              if (filter != 0 || !online || current.offline)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: pill(
+                      filter != 0 ? resultFilters[filter] : '仅本机',
+                      teal,
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              Switch(
-                value: deep && online,
-                onChanged: online
-                    ? (v) {
-                        setState(() => deep = v);
-                        if (last.isNotEmpty) search(last);
-                      }
-                    : null,
-              ),
+              if (hits.isEmpty) ...[
+                gap(44),
+                Icon(
+                  busy ? Icons.manage_search_rounded : Icons.search_off_rounded,
+                  color: muted,
+                  size: 42,
+                ),
+                gap(),
+                Center(
+                  child: label(busy ? '正在查找…' : '暂无匹配结果', size: 17, bold: true),
+                ),
+                gap(6),
+                Text(
+                  busy
+                      ? '正在核对版本和来源'
+                      : !online || current.offline
+                      ? '可到「本机」选择安装包所在的文件夹。'
+                      : '试试其他名称，或在筛选里更换平台。',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: muted),
+                ),
+                if (!busy)
+                  TextButton(
+                    onPressed: () => search(last),
+                    child: const Text('重新搜索'),
+                  ),
+              ] else if (compact)
+                ...hits.map(row)
+              else if (chosen != null) ...[
+                application(chosen),
+                if (extras.isNotEmpty)
+                  option(
+                    Icons.apps_rounded,
+                    '其他匹配应用',
+                    extras.length,
+                    () => showGroups(extras),
+                  ),
+              ],
+              if (otherLocal > 0)
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      tab = 1;
+                      localInput.text = current.name;
+                    });
+                  },
+                  child: Text('还有 $otherLocal 条其他平台的本机结果，查看本机文件'),
+                ),
+              if (reading > 0) label('正在识别本机文件…', size: 12, color: muted),
+              if (capped) label('文件已达 500 项，请选择更小的目录。', size: 12, color: amber),
+              if (online && !current.offline)
+                Center(
+                  child: TextButton(
+                    onPressed: moreSearch,
+                    child: label('更多检索选项', size: 13, color: muted),
+                  ),
+                ),
             ],
           ),
-          padding: const EdgeInsets.fromLTRB(14, 9, 8, 9),
         ),
-        if (busy) ...[gap(), const LinearProgressIndicator(minHeight: 3)],
-        if (last.isEmpty) ...[
-          landing(),
-        ] else ...[
-          heading(plan?.summary ?? last, caption: '${results.length} 条结果'),
-          if (reading > 0) label('正在识别本机安装包…', color: muted, size: 13),
-          if (capped) label('目录已达 500 个文件，可选择更小的子目录。', color: amber, size: 13),
-          if (otherLocal > 0)
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  tab = 1;
-                  localInput.text = plan?.name ?? last;
-                });
-              },
-              child: Text('还有 $otherLocal 条其他平台的本机结果，查看本机文件'),
-            ),
-          choose(
-            filters,
-            filters[filter],
-            (v) => setState(() => filter = filters.indexOf(v)),
-          ),
-          gap(),
-          if (online)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 12),
-              shape: const Border(),
-              title: label(
-                '来源状态  ·  ${sources.length} 项已响应',
-                color: muted,
-                size: 13,
-              ),
-              children: [
-                for (final s in sources.entries)
-                  Row(
-                    children: [
-                      Expanded(child: label(s.key, lines: 1, size: 12)),
-                      label(
-                        s.value,
-                        color: s.value.endsWith('条') ? teal : amber,
-                        size: 12,
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          if (list.isEmpty)
-            card(
-              label(
-                busy || reading > 0
-                    ? '正在查询可用来源…'
-                    : '当前分类没有结果。查找改名的安装包时，请到「本机」选择含应用名称的上级文件夹。',
-                color: muted,
-              ),
-            ),
-          if (grouped) ...apps.map(application) else ...list.map(row),
-          if (online && !(plan?.offline ?? false)) ...[
-            heading('在其他网站继续找', caption: '浏览器打开'),
-            Wrap(
-              spacing: 7,
-              children: [
-                for (final e in moreLinks(last, os).entries)
-                  ActionChip(
-                    label: Text('${e.key} ↗'),
-                    onPressed: () => web(
-                      e.value,
-                      warn: ['APKPure', 'APKMirror', '网盘线索'].contains(e.key),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
       ],
     );
   }
@@ -1284,81 +1277,69 @@ class _HomeState extends State<Home> {
     ],
   );
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: paper,
-      surfaceTintColor: paper,
-      toolbarHeight: 74,
-      titleSpacing: 17,
-      title: Row(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: blue,
-              borderRadius: BorderRadius.circular(13),
+  Widget build(BuildContext context) => PopScope(
+    canPop: tab == 0 && last.isEmpty,
+    onPopInvokedWithResult: (didPop, result) {
+      if (didPop) return;
+      if (tab != 0) {
+        setState(() => tab = 0);
+      } else {
+        clear();
+      }
+    },
+    child: Scaffold(
+      appBar: tab == 0 && last.isNotEmpty
+          ? null
+          : AppBar(
+              backgroundColor: paper,
+              surfaceTintColor: paper,
+              toolbarHeight: 56,
+              title: tab == 0
+                  ? null
+                  : label(tab == 1 ? '本机文件' : '下载管理', bold: true, size: 21),
+              actions: [
+                IconButton(
+                  onPressed: settings,
+                  tooltip: '检索设置',
+                  icon: const Icon(Icons.tune_rounded, color: muted),
+                ),
+                gap(6),
+              ],
             ),
-            padding: const EdgeInsets.all(9),
-            child: const Icon(
-              Icons.inventory_2_outlined,
-              color: Colors.white,
-              size: 23,
-            ),
+      body: SafeArea(
+        top: tab == 0 && last.isNotEmpty,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 730),
+            child: [searchPage, filesPage, downloadsPage][tab](),
           ),
-          gap(11),
-          label(['寻包', '本机文件', '下载管理'][tab], bold: true, size: 22),
-          if (tab == 0) ...[
-            gap(8),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: label('PackFinder', color: muted, bold: true, size: 14),
-              ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) {
+          FocusScope.of(context).unfocus();
+          setState(() => tab = v);
+          if (v == 2) loadSaved();
+        },
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.search_rounded),
+            label: '搜索',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.folder_outlined),
+            label: '本机',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: tasks.any((t) => t.running),
+              child: const Icon(Icons.downloading_rounded),
             ),
-          ],
+            label: '下载',
+          ),
         ],
       ),
-      actions: [
-        IconButton(
-          onPressed: settings,
-          tooltip: '检索设置',
-          icon: const Icon(Icons.tune_rounded, color: ink),
-        ),
-        gap(6),
-      ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 730),
-          child: [searchPage, filesPage, downloadsPage][tab](),
-        ),
-      ),
-    ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: tab,
-      onDestinationSelected: (v) {
-        FocusScope.of(context).unfocus();
-        setState(() => tab = v);
-        if (v == 2) loadSaved();
-      },
-      destinations: [
-        const NavigationDestination(
-          icon: Icon(Icons.search_rounded),
-          label: '搜索',
-        ),
-        const NavigationDestination(
-          icon: Icon(Icons.folder_outlined),
-          label: '本机',
-        ),
-        NavigationDestination(
-          icon: Badge(
-            isLabelVisible: tasks.any((t) => t.running),
-            child: const Icon(Icons.downloading_rounded),
-          ),
-          label: '下载',
-        ),
-      ],
     ),
   );
 }
