@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | Windows 10 / 11 | 2.0.3 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Windows-2.0.3.exe) · [含扩展的便携包](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Windows-2.0.3.zip) · [使用说明](#windows-便携版) |
 | Android 7.0 及以上 | 2.1.2 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-Android-2.1.2.apk) · [手机版说明](mobile/README.md) |
-| iPhone | 2.1.2 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/PackFinder-iOS-2.1.2-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+| iPhone | 2.1.1 需自签（保留上版） | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.1.1/PackFinder-iOS-2.1.1-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[安装包和独立源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.1.2) · [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52570990359) · [扫码下载海报](PackFinder-Poster.png)
+[安装包和独立源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.1.2) · [SHA-256 清单](https://github.com/Qihe72/PackFinder/releases/download/v2.1.2/SHA256SUMS.txt) · [iOS 2.1.2 构建进度](https://github.com/Qihe72/PackFinder/actions/runs/52570990359) · [扫码下载海报](PackFinder-Poster.png)
 
 ## 官网优先
 
@@ -48,6 +48,8 @@
 只靠目录命中的 Windows 文件会标成「待核对」，详情会显示命中的目录。微信和 QQ 的公共收件目录不代表文件所属应用。没有可用文件信息、目录名和应用名也无关时，请按原始文件名或扩展名查找。所有识别信息都可能不完整或被伪造，不能代替签名或来源检查。
 
 ## 手机版 2.1.2
+
+本次更新 Android 试用包和跨平台源码。iPhone 暂时保留 2.1.1 下载，尚未发布 2.1.2 IPA。
 
 打开应用就能搜索。输入「寻包」「微信」或「Termux」，默认查当前设备平台。点右上角可切换平台、开启深度检索或配置 API。选「识别安装包」可直接检查单个文件。
 
