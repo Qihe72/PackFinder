@@ -10,7 +10,7 @@
 | Android 7.0 及以上 | 2.0.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-Android-2.0.0.apk) · [手机版说明](mobile/README.md) |
 | iPhone | 2.0.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-iOS-2.0.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.0.0) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52297760101)
+[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.0.0) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52333816575)
 
 ## 2.0 的搜索方式
 
