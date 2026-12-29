@@ -31,13 +31,26 @@ android {
         versionName = flutter.versionName
     }
 
+    val preview = System.getenv("PACKFINDER_LOCAL_PREVIEW") == "1"
+    val keyPath = System.getenv("PACKFINDER_KEYSTORE")
+    if (!preview && !keyPath.isNullOrBlank()) {
+        signingConfigs.create("production") {
+            storeFile = file(keyPath)
+            storePassword = System.getenv("PACKFINDER_STORE_PASSWORD")
+            keyAlias = System.getenv("PACKFINDER_KEY_ALIAS")
+            keyPassword = System.getenv("PACKFINDER_KEY_PASSWORD")
+        }
+    }
+    gradle.taskGraph.whenReady {
+        if (!preview && keyPath.isNullOrBlank() && allTasks.any { it.project.path == ":app" && it.name.contains("Release") && (it.name.startsWith("assemble") || it.name.startsWith("bundle") || it.name.startsWith("package")) }) {
+            throw GradleException("Release signing is not configured. Set PACKFINDER_KEYSTORE or explicitly request a local preview.")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (preview) signingConfigs.getByName("debug") else signingConfigs.findByName("production")
         }
     }
 }

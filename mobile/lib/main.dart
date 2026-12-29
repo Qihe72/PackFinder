@@ -1203,7 +1203,7 @@ class _HomeState extends State<Home> {
               label(t.item.filename, bold: true, lines: 2),
               gap(5),
               label(
-                t.status,
+                '${t.status}   ${t.progressText}   ${t.eta}',
                 color: t.complete
                     ? teal
                     : t.error.isNotEmpty
@@ -1214,7 +1214,7 @@ class _HomeState extends State<Home> {
               gap(),
               LinearProgressIndicator(
                 borderRadius: BorderRadius.circular(10),
-                minHeight: 7,
+                minHeight: 12,
                 value: t.total > 0
                     ? (t.received / t.total).clamp(0, 1)
                     : t.running
@@ -1227,6 +1227,7 @@ class _HomeState extends State<Home> {
                 size: 12,
                 color: muted,
               ),
+              if (t.restarted) label('旧分片无法核实，已从头下载', size: 12, color: amber),
               if (t.retries > 0 || t.reused > 0)
                 label(
                   '已复用 ${sizeText(t.reused)}  ·  重试 ${t.retries} 次',

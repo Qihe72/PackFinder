@@ -24,9 +24,28 @@ class Transfer {
       .toString()
       .substring(0, 16);
   late final Directory cache = Directory('${root.path}/.pf-$id');
-  late final String safeName = item.filename.replaceAll(
-    RegExp(r'[^A-Za-z0-9._+\-一-龥]'),
-    '_',
+  String validator = '', targetId = '';
+  bool restarted = false;
+  String get progressText => total <= 0
+      ? ''
+      : received >= total
+      ? '100%'
+      : '${min(99.9, received * 100 / total).toStringAsFixed(1)}%';
+  String get eta {
+    if (!running || rate <= 0 || total <= received) return '';
+    final n = ((total - received) / rate).ceil();
+    return n < 60 ? '约剩 $n 秒' : '约剩 ${n ~/ 60} 分 ${n % 60} 秒';
+  }
+
+  static String shortName(String name) {
+    if (utf8.encode(name).length <= 220) return name;
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0 || name.length - dot > 12) return '';
+    return name.substring(0, min(65, dot)) + name.substring(dot);
+  }
+
+  late final String safeName = shortName(
+    item.filename.replaceAll(RegExp(r'[^A-Za-z0-9._+\-一-龥]'), '_'),
   );
   late final File out = File('${root.path}/${id.substring(0, 8)}-$safeName');
   bool running = false, paused = false, complete = false, ranges = false;
@@ -75,6 +94,8 @@ class Transfer {
       req.followRedirects = false;
       req.headers.set('Accept-Encoding', 'identity');
       if (from != null) req.headers.set('Range', 'bytes=$from-$to');
+      if (from != null && validator.isNotEmpty)
+        req.headers.set('If-Range', validator);
       final res = await req.close().timeout(const Duration(seconds: 15));
       if (res.isRedirect) {
         final location = res.headers.value('location');
@@ -88,6 +109,15 @@ class Transfer {
         await res.drain<void>().timeout(const Duration(seconds: 8));
         throw HttpException('HTTP $code');
       }
+      final destination = sha256
+          .convert(utf8.encode(url.toString()))
+          .toString();
+      if (targetId.isNotEmpty && targetId != destination && item.hash.isEmpty)
+        throw const FormatException('远端地址已变化，请重新检测');
+      targetId = destination;
+      if ((res.headers.value('content-encoding') ?? 'identity').toLowerCase() !=
+          'identity')
+        throw const FormatException('不支持压缩传输');
       return res;
     }
     throw const FormatException('下载跳转次数过多');
@@ -113,7 +143,8 @@ class Transfer {
           rethrow;
         retries++;
         notify();
-        for (int i = 0; i < 5 * (1 << n); i++) {
+        final jitter = Random().nextInt(4);
+        for (int i = 0; i < 5 * (1 << n) + jitter; i++) {
           check();
           await Future.delayed(const Duration(milliseconds: 200));
         }
@@ -158,6 +189,8 @@ class Transfer {
     retries = received = total = reused = rate = 0;
     error = '';
     status = '正在连接';
+    validator = targetId = actualHash = '';
+    ranges = restarted = false;
     notify();
     int prev = 0;
     ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -177,12 +210,17 @@ class Transfer {
           ).hasMatch(safeName))
         throw const FormatException('安装包文件名无效');
       await cache.create(recursive: true);
-      await File(
-        '${cache.path}/task.json',
-      ).writeAsString(jsonEncode(record), flush: true);
+      final meta = File('${cache.path}/task.json');
+      Map old = {};
+      if (await meta.exists()) {
+        try {
+          final v = jsonDecode(await meta.readAsString());
+          if (v is Map) old = v;
+        } on FormatException {}
+      }
       final tmp = File('${cache.path}/merged.tmp');
       final parts = <File>[];
-      final probe = await retry(() async {
+      var probe = await retry(() async {
         try {
           return await request(0, 0);
         } on HttpException catch (e) {
@@ -198,6 +236,37 @@ class Transfer {
         total = int.tryParse(range?.group(1) ?? '') ?? 0;
         if (total < 1) throw const FormatException('服务器返回无效长度');
         await probe.drain<void>().timeout(const Duration(seconds: 10));
+        final tag = probe.headers.value('etag') ?? '';
+        if (RegExp(r'^"[\x21\x23-\x7e]*"$').hasMatch(tag)) validator = tag;
+        if (item.hash.isEmpty && validator.isEmpty) {
+          ranges = false;
+          probe = await retry(() => request(null, null));
+        }
+      }
+      if (!ranges ||
+          old['total'] != total ||
+          old['etag'] != validator ||
+          old['destination'] != targetId ||
+          old['file'] != item.file ||
+          old['hash'] != item.hash) {
+        await for (final entry in cache.list(followLinks: false)) {
+          if (entry is File &&
+              RegExp(r'^\d+\.part$').hasMatch(entry.uri.pathSegments.last)) {
+            await entry.delete();
+            restarted = true;
+          }
+        }
+      }
+      await meta.writeAsString(
+        jsonEncode({
+          ...record,
+          'total': total,
+          'etag': validator,
+          'destination': targetId,
+        }),
+        flush: true,
+      );
+      if (ranges) {
         final step = max(2097152, (total / 250).ceil());
         final jobs = <int>[];
         for (int begin = 0; begin < total; begin += step) {
@@ -226,6 +295,8 @@ class Transfer {
                 if (start > end) return;
                 final res = await request(start, end);
                 if (res.statusCode != 206 ||
+                    (validator.isNotEmpty &&
+                        res.headers.value("etag") != validator) ||
                     res.headers.value('content-range') !=
                         'bytes $start-$end/$total')
                   throw const FormatException('远端文件范围已变更');
@@ -257,6 +328,7 @@ class Transfer {
         await retry(() async {
           final res = first ? probe : await request(null, null);
           first = false;
+          if (res.statusCode != 200) throw const FormatException("整包响应不完整");
           total = res.contentLength;
           received = 0;
           await receive(res, tmp, total, false);
@@ -286,6 +358,7 @@ class Transfer {
       if (paused || e is Paused) {
         status = ranges ? '已暂停，可继续' : '已暂停，继续时重新下载';
       } else if (e is CheckFailed) {
+        received = reused = 0;
         status = '校验失败';
         error = '数据与发布记录不符，没有生成安装包';
         try {

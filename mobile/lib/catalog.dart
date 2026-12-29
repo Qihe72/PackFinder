@@ -542,7 +542,9 @@ class Catalog {
               );
           }
           if (records.isEmpty || i > 0 && old == records.length) break;
-          next = '$base?after=${enc(records.keys.last)}';
+          final link = releaseNext(base, body);
+          if (link == null || link == next) break;
+          next = link;
           if (requested.isNotEmpty &&
               records.keys.any((v) => matchesVersion(v, requested)))
             break;
@@ -1064,4 +1066,29 @@ Map<String, String> moreLinks(String raw, String os) {
     '网盘线索':
         'https://www.bing.com/search?q=$q+${enc('安装包 (site:pan.baidu.com OR site:pan.quark.cn)')}',
   };
+}
+
+String? releaseNext(String base, String html) {
+  final origin = Uri.parse(base);
+  for (final a in RegExp(
+    r'<a\s[^<>]{1,4096}>',
+    caseSensitive: false,
+  ).allMatches(html)) {
+    final tag = a.group(0)!;
+    if (!RegExp(r'''\srel=["']next["']''', caseSensitive: false).hasMatch(tag))
+      continue;
+    final href = RegExp(r'''\shref=["']([^"']+)["']''').firstMatch(tag)?[1];
+    if (href == null) continue;
+    final dest = Uri.tryParse(href.replaceAll('&amp;', '&'));
+    if (dest == null) continue;
+    final u = origin.resolveUri(dest);
+    if (u.scheme == origin.scheme &&
+        u.hasAuthority &&
+        u.origin == origin.origin &&
+        u.userInfo.isEmpty &&
+        u.path == origin.path &&
+        u.hasQuery)
+      return u.toString();
+  }
+  return null;
 }

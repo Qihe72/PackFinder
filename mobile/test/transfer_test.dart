@@ -17,6 +17,79 @@ class LocalTransfer extends Transfer {
 }
 
 void main() {
+  test('next page stays on the original releases path', () {
+    const origin = 'https://github.com/sample/tool/releases';
+    expect(
+      releaseNext(origin, '<a href="?page=2" rel="next">'),
+      '$origin?page=2',
+    );
+    expect(
+      releaseNext(
+        origin,
+        '<a rel="next" href="https://other.org/releases?page=2">',
+      ),
+      isNull,
+    );
+  });
+  test(
+    'stale or weak validators never mix bytes, ETA and long names',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('pf-validator');
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/file');
+      var weak = false;
+      server.listen((r) {
+        final range = r.headers.value('range');
+        final p = r.response;
+        if (range != null) {
+          p.statusCode = 206;
+          p.headers.set(
+            'content-range',
+            range == 'bytes=0-0' ? 'bytes 0-0/4' : 'bytes 0-3/4',
+          );
+          p.headers.set('etag', weak ? 'W/"new"' : '"new"');
+        }
+        p.write(range == 'bytes=0-0' ? 't' : 'test');
+        p.close();
+      });
+      try {
+        for (final flag in [false, true]) {
+          weak = flag;
+          final hit = Hit(
+            'test',
+            'local',
+            'Android',
+            'https://example.org',
+            file: 'https://example.org/${flag}.apk',
+          );
+          final t = LocalTransfer(hit, dir, () {}, uri);
+          await t.cache.create();
+          await File('${t.cache.path}/0.part').writeAsString('junk');
+          await File('${t.cache.path}/task.json').writeAsString(
+            jsonEncode({
+              ...t.record,
+              'etag': '"old"',
+              'total': 4,
+              'destination': '',
+            }),
+          );
+          await t.start();
+          expect(t.complete, isTrue, reason: t.error);
+          expect(t.restarted, isTrue);
+          expect(t.ranges, !flag);
+          expect(await t.out.readAsString(), 'test');
+          expect(t.progressText, '100%');
+          expect(
+            utf8.encode(Transfer.shortName('${"测" * 120}.apk')).length,
+            lessThan(225),
+          );
+        }
+      } finally {
+        await server.close(force: true);
+        await dir.delete(recursive: true);
+      }
+    },
+  );
   test('refuses wrong SHA and handles a non-range source', () async {
     final dir = await Directory.systemTemp.createTemp('pf-check');
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
