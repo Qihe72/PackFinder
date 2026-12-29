@@ -475,6 +475,8 @@ extension _DiscoveryViews on _HomeState {
   Widget application(AppGroup g) {
     final current = plan!;
     final rec = primarySource(g, current);
+    final website = g.website;
+    final homeFirst = website != null && rec == website;
     final line = g.preferred;
     final saved = line?.hits
         .where((h) => h.local && !h.installed && !h.fromName)
@@ -489,16 +491,20 @@ extension _DiscoveryViews on _HomeState {
         if (!h.risky &&
             !h.local &&
             h != rec &&
-            (line?.hits.contains(h) == true || g.loose.contains(h)))
+            h != website &&
+            ((!homeFirst && line?.hits.contains(h) == true) ||
+                g.loose.contains(h)))
           h,
       ...risks,
     ];
-    final same = rec != null && saved != null && !rec.local;
+    final same = rec != null && !homeFirst && saved != null && !rec.local;
     final historical = line != null && line != g.latest && line.released;
     final title = rec == null
         ? null
         : rec.local
         ? '查看本机'
+        : homeFirst
+        ? '打开官网'
         : same
         ? '查看已有文件'
         : rec.file.isNotEmpty
@@ -523,7 +529,10 @@ extension _DiscoveryViews on _HomeState {
                     label(g.name, bold: true, size: 21, lines: 2),
                     label(
                       [
-                        g.os,
+                        if (website?.name == 'Cisco Packet Tracer')
+                          'Cisco Networking Academy'
+                        else
+                          g.os,
                         if (g.installed.isNotEmpty)
                           '已安装 ${g.installed.first.version}',
                       ].join(' · '),
@@ -537,8 +546,17 @@ extension _DiscoveryViews on _HomeState {
             ],
           ),
           gap(18),
+          if (website != null && !homeFirst)
+            TextButton.icon(
+              onPressed: () => web(website.url),
+              icon: const Icon(Icons.open_in_new, size: 17),
+              label: Text('官网 · ${website.origin}'),
+            ),
           if (rec != null) ...[
-            if (line != null)
+            if (homeFirst) ...[
+              if (rec.detail != rec.origin && rec.detail.isNotEmpty)
+                label(rec.detail, color: muted, size: 13),
+            ] else if (line != null)
               label(
                 '${line.preview
                     ? '测试版'
@@ -560,8 +578,9 @@ extension _DiscoveryViews on _HomeState {
                     Expanded(
                       child: label(
                         [rec.source, if (!rec.local) rec.origin].join(' · '),
-                        color: muted,
-                        size: 13,
+                        color: homeFirst ? teal : muted,
+                        bold: homeFirst,
+                        size: homeFirst ? 16 : 13,
                         lines: 2,
                       ),
                     ),
@@ -588,6 +607,10 @@ extension _DiscoveryViews on _HomeState {
             gap(10),
             FilledButton(
               onPressed: () {
+                if (homeFirst) {
+                  web(rec.url);
+                  return;
+                }
                 if (same) {
                   details(saved);
                   return;
@@ -612,6 +635,11 @@ extension _DiscoveryViews on _HomeState {
               },
               child: Text(historical && !same ? '查看版本' : title!),
             ),
+            if (homeFirst && line != null)
+              TextButton(
+                onPressed: () => showHits(line.version, line.hits),
+                child: Text('最新稳定版  ${line.version}  ›'),
+              ),
             if (same)
               TextButton(
                 onPressed: () => details(rec),
@@ -672,6 +700,7 @@ extension _DiscoveryViews on _HomeState {
 // Choose at most one primary action. An unavailable target version never
 // falls back to a different version or to an unverified download.
 Hit? primarySource(AppGroup group, SearchPlan plan) {
+  if (plan.version.isEmpty && group.website != null) return group.website;
   final line = group.preferred;
   if (line != null) {
     return line.hits
@@ -687,8 +716,8 @@ Hit? primarySource(AppGroup group, SearchPlan plan) {
   for (final channel in [
     'Google Play',
     'App Store',
-    '产品官网',
     'GitHub',
+    '项目主页',
     'F-Droid',
   ]) {
     for (final h in group.loose) {

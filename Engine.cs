@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("PackFinder")]
 [assembly: System.Reflection.AssemblyTitle("寻包 · PackFinder")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
 
 namespace PackFinder {
 public class Entry {

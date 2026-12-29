@@ -22,6 +22,13 @@ bool https(String u) {
 // aliases, homepage, Google Play, WinGet, GitHub
 const entries = [
   [
+    'Cisco Packet Tracer|Packet Tracer|思科 Packet Tracer|思科模拟器|思科网络模拟器',
+    'https://www.netacad.com/cisco-packet-tracer',
+    '',
+    '',
+    '',
+  ],
+  [
     'PackFinder|寻包',
     'https://github.com/Qihe72/PackFinder',
     '',
@@ -256,6 +263,21 @@ class Query {
     orElse: () => [raw, '', '', '', ''],
   );
   late final String keyword = entry[0].split('|').first;
+  Hit? get homepage {
+    final url = entry[1];
+    if (!https(url)) return null;
+    final host = Uri.parse(url).host;
+    final project = host == 'github.com';
+    return Hit(
+      keyword,
+      project ? '项目主页' : '官网',
+      '多平台',
+      url,
+      detail: keyword == 'Cisco Packet Tracer' ? '桌面版，下载可能需要登录' : host,
+      score: project ? 8 : 0,
+    );
+  }
+
   late final names = [
     ...entry[0].split('|'),
     if (keyword == 'WeChat') 'Tencent.WeChat',
@@ -926,15 +948,7 @@ class Catalog {
 
     final alias = q.entry;
     add('官方入口', [
-      if (alias[1].isNotEmpty)
-        Hit(
-          q.keyword,
-          '产品官网',
-          '多平台',
-          alias[1],
-          detail: Uri.parse(alias[1]).host,
-          score: 8,
-        ),
+      ?q.homepage,
       if (alias[4].isNotEmpty)
         Hit(
           q.keyword,
@@ -1045,7 +1059,7 @@ Map<String, String> moreLinks(String raw, String os) {
       '微软商店': 'https://apps.microsoft.com/search?query=$q',
     'GitHub': 'https://github.com/search?q=$q&type=repositories',
     'Gitee': 'https://search.gitee.com/?q=$q',
-    '官网': 'https://www.bing.com/search?q=$q+${enc('官网下载')}',
+    '搜索官网': 'https://www.bing.com/search?q=$q+${enc('官网下载')}',
     '历史版本': 'https://www.bing.com/search?q=$q+${enc('历史版本 安装包')}',
     '网盘线索':
         'https://www.bing.com/search?q=$q+${enc('安装包 (site:pan.baidu.com OR site:pan.quark.cn)')}',

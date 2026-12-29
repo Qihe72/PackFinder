@@ -11,8 +11,9 @@ public class Product {
     public string[] Names;
     public string Home,Android,Winget,Repo;
     public string Name{get{return Names[0];}}
-    public string Display{get{return Names.Skip(1).FirstOrDefault(n=>Regex.IsMatch(n,@"[\u4e00-\u9fff]"))??Name;}}
+    public string Display{get{return Id=="ciscopackettracer"?Name:Names.Skip(1).FirstOrDefault(n=>Regex.IsMatch(n,@"[\u4e00-\u9fff]"))??Name;}}
     public string Id{get{return Query.Norm(Name);}}
+    public bool HasWebsite{get{return Sources.Safe(Home)!=null&&!new Uri(Home).IdnHost.Equals("github.com",StringComparison.OrdinalIgnoreCase);}}
     internal static readonly List<Product> All=Load();
     static List<Product> Load(){
         var result=new List<Product>();
@@ -73,7 +74,7 @@ public class Intent {
                 ExplicitPlatform=true;
                 q=q.Remove(target.Index,target.Length).Trim();
             }
-            q=Regex.Replace(q,@"^(?:帮我找一下|帮我找|我想下载|查找|下载)\s*|\s*(?:安装包|下载)$","").Trim();
+            q=Regex.Replace(q,@"^(?:帮我找一下|帮我找|我想下载|查找|下载)\s*|\s*(?:安装包|下载|官网(?:下载)?|官方网站)$","").Trim();
             if(Product.Find(q)==null&&!Regex.IsMatch(q,@"(?i)^(?:microsoft\s*365|office\s*(?:365|20\d\d)|python\s*3|windows\s*1[01])$")){
                 var v=Regex.Match(q,@"(?i)(?:\s+|(?<=[\u4e00-\u9fff])|[版本@]|(?=v\d))v?(\d{1,6}(?:\.\d{1,7}){0,4})(?:\.x)?(?:[- ]?((?:beta|rc|alpha|preview)\.?\d*))?(?:版本?)?$");
                 if(v.Success&&v.Index>0){
@@ -128,11 +129,12 @@ public static class Releases {
     }
     internal static int Trust(Entry e){
         if(e.Risk)return 9;
+        if(e.Source=="官网")return -1;
         if(e.Type=="本地")return e.FolderOnly?8:5;
         if(e.Type=="已装")return 6;
         if(e.Source=="GitHub"&&e.Url!=null)return 0;
         if(e.IsWinget)return 1;
-        return e.Source=="官网"?3:2;
+        return 2;
     }
 }
 public sealed class VersionLine {
@@ -152,6 +154,7 @@ public sealed class AppGroup {
     public VersionLine Recommended,Latest;
     public Entry Overview;
     public List<Entry> Loose;
+    public Entry Website{get{return Loose.FirstOrDefault(e=>!e.Risk&&e.Source=="官网"&&Sources.Safe(e.Page)!=null);}}
     public static string CleanName(Entry e){
         string name=String.IsNullOrWhiteSpace(e.Product)?e.Name:e.Product;
         if(String.IsNullOrEmpty(name))return "";
@@ -209,7 +212,7 @@ public sealed class AppGroup {
             group.Items.Add(e);
         }
         foreach(var group in groups.Values)group.Finish(q);
-        return groups.Values.OrderBy(g=>g.Order).ThenByDescending(g=>g.Recommended!=null).ThenByDescending(g=>g.Platform==q.Platform).ThenBy(g=>g.Name).ToList();
+        return groups.Values.OrderBy(g=>g.Order).ThenByDescending(g=>q.Version==""&&g.Website!=null).ThenByDescending(g=>g.Recommended!=null).ThenByDescending(g=>g.Platform==q.Platform).ThenBy(g=>g.Name).ToList();
     }
     void Finish(Intent q){
         Versions=Items.Where(e=>!e.FolderOnly&&Releases.Number(e.Version)!="")

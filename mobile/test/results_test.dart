@@ -61,6 +61,126 @@ Future<void> submit(WidgetTester t, String term) async {
 }
 
 void main() {
+  testWidgets('iOS website action passes only the Cisco URL to the browser', (
+    t,
+  ) async {
+    final urls = <Object?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(ch, (call) async {
+      if (call.method == 'web') urls.add(call.arguments);
+      return null;
+    });
+    final site = Query('Packet Tracer').homepage!;
+    await t.pumpWidget(
+      Finder(
+        createCatalog: () => PreviewCatalog([
+          const Hit(
+            'Packet Tracer 官网',
+            '第三方网站',
+            'iOS',
+            'https://www.netacad.com.example.org/',
+            risky: true,
+            version: '99.0',
+          ),
+          site,
+        ]),
+      ),
+    );
+    await t.pumpAndSettle();
+    await submit(t, 'iOS Packet Tracer');
+    expect(urls, isEmpty);
+    expect(find.text('官网 · www.netacad.com'), findsOneWidget);
+    await t.tap(find.text('打开官网'));
+    await t.pumpAndSettle();
+    expect(urls, ['https://www.netacad.com/cisco-packet-tracer']);
+  });
+  test('requested iOS version is never replaced by a generic website', () {
+    final plan = SearchPlan('iOS 微信 8.0.9', 'iOS');
+    const item = Hit(
+      '微信',
+      'App Store',
+      'iOS',
+      'https://apps.apple.com/cn/app/id414478124',
+      version: '8.0.9',
+      package: 'com.tencent.xin',
+    );
+    final group = AppGroup.build([plan.query.homepage!, item], plan).first;
+    expect(group.website?.origin, 'weixin.qq.com');
+    expect(primarySource(group, plan), same(item));
+  });
+  test('Cisco aliases resolve only to the listed website', () {
+    for (final name in [
+      'packet tracer',
+      'PacketTracer',
+      'Cisco Packet Tracer',
+      '思科模拟器',
+      'packet tracer 官网下载',
+    ]) {
+      final p = SearchPlan(name, 'Windows');
+      expect(
+        p.query.homepage?.url,
+        'https://www.netacad.com/cisco-packet-tracer',
+      );
+      expect(p.display, 'Cisco Packet Tracer');
+    }
+    expect(Query('Packet Tracer Pro').homepage, isNull);
+    expect(Query('PackFinder').homepage?.source, '项目主页');
+    final plan = SearchPlan('packet tracer', 'Windows');
+    final g = AppGroup.build(const [
+      Hit(
+        '官网',
+        '第三方网站',
+        'Windows',
+        'https://www.netacad.com.example.org',
+        risky: true,
+        version: '99.0',
+      ),
+    ], plan).first;
+    expect(primarySource(g, plan), isNull);
+    expect(g.website, isNull);
+  });
+  testWidgets('website first, independent of version and store ordering', (
+    t,
+  ) async {
+    final home = Query('微信').homepage!;
+    final rows = [samples[1], samples.last, home];
+    await t.pumpWidget(Finder(createCatalog: () => PreviewCatalog(rows)));
+    await t.pumpAndSettle();
+    await submit(t, '微信');
+    expect(find.text('打开官网'), findsOneWidget);
+    expect(find.text('官网 · weixin.qq.com'), findsOneWidget);
+    expect(find.text('打开商店'), findsNothing);
+    expect(find.textContaining('最新稳定版'), findsOneWidget);
+    final plan = SearchPlan('微信 7.0', 'Android');
+    expect(primarySource(AppGroup.build(rows, plan).first, plan), isNull);
+  });
+  testWidgets('Packet Tracer has a desktop website and no invented APK', (
+    t,
+  ) async {
+    final home = Query('packet tracer').homepage!;
+    await t.pumpWidget(
+      Finder(
+        createCatalog: () => PreviewCatalog([
+          home,
+          const Hit(
+            'Packet Tracer 官网',
+            '第三方网站',
+            'Android',
+            'https://netacad.com.example.org',
+            risky: true,
+          ),
+        ]),
+      ),
+    );
+    await t.pumpAndSettle();
+    await submit(t, 'packet tracer');
+    expect(find.text('官网 · www.netacad.com'), findsOneWidget);
+    expect(find.text('打开官网'), findsOneWidget);
+    expect(find.textContaining('桌面版'), findsOneWidget);
+    expect(find.text('Android'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '下载'), findsNothing);
+  });
   testWidgets('store-only result never promises an installer or version', (
     t,
   ) async {
@@ -73,7 +193,6 @@ void main() {
             'Android',
             'https://play.google.com/store/apps/details?id=com.tencent.mm',
           ),
-          Hit('微信', '产品官网', '多平台', 'https://weixin.qq.com/'),
         ]),
       ),
     );
@@ -81,7 +200,7 @@ void main() {
     await submit(t, '微信');
     expect(find.text('打开商店'), findsOneWidget);
     expect(find.textContaining('最新稳定版'), findsNothing);
-    expect(find.text('其他来源'), findsOneWidget);
+    expect(find.text('其他来源'), findsNothing);
     expect(find.textContaining('weixin.qq.com'), findsNothing);
   });
   testWidgets('IPA signing is clear before download', (t) async {

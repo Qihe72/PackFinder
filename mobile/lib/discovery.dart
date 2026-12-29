@@ -20,12 +20,14 @@ class SearchPlan {
           name,
           if (version.isNotEmpty) version else if (history) '历史版本',
         ].join(' ');
-  String get display => query.entry[0]
-      .split('|')
-      .firstWhere(
-        (x) => RegExp(r'[\u4e00-\u9fff]').hasMatch(x),
-        orElse: () => query.keyword,
-      );
+  String get display => query.keyword == 'Cisco Packet Tracer'
+      ? query.keyword
+      : query.entry[0]
+            .split('|')
+            .firstWhere(
+              (x) => RegExp(r'[\u4e00-\u9fff]').hasMatch(x),
+              orElse: () => query.keyword,
+            );
   SearchPlan(this.raw, String target, {this.history = false}) {
     String term = raw.trim().replaceFirst(RegExp(r'[/\\]+$'), '');
     String os = target, wanted = '';
@@ -79,7 +81,9 @@ class SearchPlan {
       }
       term = term
           .replaceAll(
-            RegExp(r'^(?:帮我找一下|帮我找|我想下载|查找|下载)\s*|\s*(?:安装包|下载)$'),
+            RegExp(
+              r'^(?:帮我找一下|帮我找|我想下载|查找|下载)\s*|\s*(?:安装包|下载|官网(?:下载)?|官方网站)$',
+            ),
             '',
           )
           .trim();
@@ -261,6 +265,7 @@ class AppGroup {
   final List<Hit> hits = [], loose = [], risks = [];
   final List<VersionGroup> versions = [];
   VersionGroup? latest, preferred;
+  Hit? website;
   AppGroup(this.id, this.os, this.name, this.rank);
   Iterable<Hit> get files => hits.where((h) => h.local && !h.installed);
   Iterable<Hit> get installed => hits.where((h) => h.installed);
@@ -272,6 +277,20 @@ class AppGroup {
   ].join('  ·  ');
 
   void finish(SearchPlan plan) {
+    final home = plan.query.homepage;
+    if (home?.source == '官网') {
+      website = hits
+          .where(
+            (h) =>
+                h.source == '官网' &&
+                h.url == home!.url &&
+                !h.local &&
+                !h.risky &&
+                h.file.isEmpty &&
+                h.version.isEmpty,
+          )
+          .firstOrNull;
+    }
     final groups = <String, VersionGroup>{};
     for (final h in hits) {
       if (h.risky) risks.add(h);
@@ -382,6 +401,7 @@ class AppGroup {
     }
     int priority(AppGroup g) =>
         g.rank * 10 +
+        (plan.version.isEmpty && g.website != null ? -4 : 0) +
         (g.preferred == null ? 2 : 0) +
         (g.os == plan.platform ? 0 : 1);
     return map.values.toList()

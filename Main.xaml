@@ -69,7 +69,7 @@
     <TextBlock Text="寻包" FontSize="23" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,10,1"/>
     <TextBlock Text="PackFinder" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="#697C95" VerticalAlignment="Center" Margin="0,3,0,0"/>
     <Border Background="#DFE9FF" CornerRadius="6" VerticalAlignment="Center" Margin="9,4,0,0" Padding="7,2">
-     <TextBlock Text="2.0" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="12" Foreground="#2450C2"/>
+     <TextBlock Text="2.0.1" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="12" Foreground="#2450C2"/>
     </Border>
     <Button x:Name="Home" Background="Transparent" Foreground="#235BCA" Margin="12,0,0,0" Content="返回首页" Visibility="Collapsed"/>
    </StackPanel>

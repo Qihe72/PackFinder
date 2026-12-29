@@ -126,6 +126,15 @@ class Checks {
     }
     static void V2(){
         var q=new Intent("微信 3.9");
+        foreach(var phrase in new[]{"packet tracer","PacketTracer","Cisco Packet Tracer","思科模拟器","packet tracer 官网下载"}){
+            var pt=new Intent(phrase);
+            var pages=Sources.DirectoryPages(pt);
+            pages.Add(new Entry{Type="在线",Name="官网",Source="第三方网站",Page="https://www.netacad.com.example.org",Risk=true,Version="99.0"});
+            var cisco=AppGroup.Build(pages,pt).First();
+            Check(cisco.Website!=null&&cisco.Website.Page=="https://www.netacad.com/cisco-packet-tracer"&&cisco.Recommended==null,"official Cisco page "+phrase);
+        }
+        Check(!new Intent("PackFinder").Known.HasWebsite,"GitHub project separate from vendor website");
+        Check(Sources.DirectoryPages(new Intent("Packet Tracer Pro")).Count==0,"no partial website match");
         Check(q.Version=="3.9"&&q.Query.Online=="WeChat"&&q.History,"specified version");
         Check(new Intent("下载过的微信安装包").Local&&new Intent("已安装的微信").Installed,"offline intents");
         Check(new Intent("微信安卓版 8.0").Platform=="Android"&&new Intent("iOS 微信 8.0.7").Name=="微信","platform intent");

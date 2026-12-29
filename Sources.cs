@@ -63,7 +63,11 @@ internal static class Sources {
         var r=new List<Entry>();
         var p=q.Known;
         if(p!=null){
-            if(Safe(p.Home)!=null)r.Add(Page(q,p.Home.StartsWith(Github)?"项目主页":"官网",p.Home,q.Platform));
+            if(Safe(p.Home)!=null){
+                var page=Page(q,p.HasWebsite?"官网":"项目主页",p.Home,q.Platform);
+                if(p.Id=="ciscopackettracer")page.Extra="Cisco Networking Academy · 桌面版，下载可能需要登录";
+                r.Add(page);
+            }
             if(p.Android!=""&&p.Id!="packfinder"&&(q.Platform=="Android"||q.Platform=="全部")){
                 var item=Page(q,"Google Play","https://play.google.com/store/apps/details?id="+Enc(p.Android),"Android");
                 item.Package=p.Android;r.Add(item);

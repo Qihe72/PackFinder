@@ -49,7 +49,10 @@ public partial class Shell {
         Get<Button>("Clear").Click+=(s,e)=>{Input.Clear();Input.Focus();};
         Get<Button>("Scope").Click+=(s,e)=>ChooseScope();
         Get<CheckBox>("Net").Click+=(s,e)=>{Get<CheckBox>("Deep").IsEnabled=Online;if(IsSearching)Start();else if(query==null)Landing(history);};
-        Get<Button>("WebButton").Click+=(s,e)=>{if(query!=null) OpenSite("https://www.bing.com/search?q="+Uri.EscapeDataString(plan.Name+" "+plan.Platform+" 官网 下载"));};
+        Get<Button>("WebButton").Click+=(s,e)=>{
+            if(query==null||plan==null)return;
+            OpenSite(plan.Known!=null&&plan.Known.HasWebsite?plan.Known.Home:"https://www.bing.com/search?q="+Uri.EscapeDataString(plan.Name+" "+plan.Platform+" 官网 下载"));
+        };
         Input.TextChanged+=(s,e)=>{
             bool empty=Input.Text.Trim().Length==0;
             Get<TextBlock>("Hint").Visibility=Input.Text.Length>0?Visibility.Hidden:Visibility.Visible;
@@ -147,6 +150,7 @@ public partial class Shell {
         int scope=mode;string dir=folder;
         filter=p.Local?1:p.Installed?2:0;
         Get<Button>("WebButton").Visibility=net?Visibility.Visible:Visibility.Collapsed;
+        Get<Button>("WebButton").Content=p.Known!=null&&p.Known.HasWebsite?"打开官网  ↗":"搜索官网  ↗";
         netStatus=net?"联网搜索":"仅本机";
         if(!p.Installed){
             pending++;scanStatus="正在查找文件";
@@ -194,6 +198,7 @@ public partial class Shell {
         var all=files.Concat(MergeInstalled()).Concat(online).Where(x=>plan==null||inspecting||browsing||plan.Fits(x))
             .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.First())
             .OrderBy(x=>x.Rank>=4?2:x.Guess?1:0)
+            .ThenByDescending(x=>x.Source=="官网"&&!x.Risk)
             .ThenByDescending(x=>plan!=null&&plan.Version!=""&&Releases.Matches(x.Version,plan.Version))
             .ThenBy(x=>x.Type=="本地"?0:x.Type=="已装"?1:2).ThenBy(x=>x.Rank)
             .ThenBy(x=>x.Preview||Releases.IsPreview(x.Version)).ThenBy(x=>x.Name)

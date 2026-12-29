@@ -286,7 +286,8 @@ public partial class Shell {
     void ItemRow(Entry e,Panel box=null){
         string host=e.Page!=null?new Uri(e.Page).IdnHost:e.Type=="已装"?"本机":e.IsWinget?e.Target:"";
         string label=e.Risk?(e.Channel=="网盘分享"||e.Channel=="论坛帖子"?"高风险":"待核实"):e.FolderOnly?"目录线索":e.ByName?"名称推测":e.Channel;
-        var b=Btn(e.Type=="本地"?"查看文件":e.Type=="已装"?"查看位置":"详情  ›",()=>OpenEntry(e));
+        bool website=e.Source=="官网"&&!e.Risk&&Sources.Safe(e.Page)!=null;
+        var b=Btn(website?"打开官网  ↗":e.Type=="本地"?"查看文件":e.Type=="已装"?"查看位置":"详情  ›",()=>{if(website)OpenSite(e.Page);else OpenEntry(e);});
         b.Padding=new Thickness(11,7,11,7);b.Margin=new Thickness(10,0,0,0);b.VerticalAlignment=VerticalAlignment.Center;
         b.Foreground=Ink(e.Risk?"#97500D":"#2758BD");b.Background=Ink(e.Risk?"#FFE8CC":"#EAF0FE");
         string title=e.Risk?label+"   ·   "+e.Channel+"   ·   "+host:label+(host!=""?"   ·   "+host:"")+(e.Ver==""?"":"   ·   "+e.Ver);
@@ -335,7 +336,9 @@ public partial class Shell {
         if(installed.Count>0||local.Count>0){
             string mark=installed.Count>0?"已安装 "+String.Join("、",installed.Select(e=>OrUnknown(e.Version)).Distinct()):"未查到已装记录";
             Text(mark+"     ·     "+local.Count+" 个本机文件",13,"#09756B",true,4);
-        }else Text(String.Join("    ·    ",channel),12,"#5D7390",false,4);
+        }else if(g.Website==null)Text(String.Join("    ·    ",channel),12,"#5D7390",false,4);
+        var website=g.Website;
+        if(website!=null)ItemRow(website);
         if(preferred!=null){
             var hero=Card("#EAF3FF","#D0E1FF",15);
             var row=new DockPanel{LastChildFill=true};
@@ -358,7 +361,7 @@ public partial class Shell {
         }else{
             bool waiting=pending>0&&Online&&!cancel.IsCancellationRequested;
             if(plan.Version!="")Text((waiting?"还在查找 ":"未查到可确认的 ")+plan.Version+" 系列"+(g.Latest==null?"":"   ·   当前查到的最新稳定版 "+g.Latest.Version),13,"#995611",true,9);
-            else if(channel.Any()||sites.Count>0)Text(waiting?"正在比对版本和发布来源…":"未确认最新稳定版，以下来源可逐一核对。",13,"#92601B",false,9);
+            else if(website==null&&(channel.Any()||sites.Count>0))Text(waiting?"正在比对版本和发布来源…":"未确认最新稳定版，以下来源可逐一核对。",13,"#92601B",false,9);
         }
         if(plan.Version!=""&&preferred!=null&&g.Latest!=null&&preferred!=g.Latest)
             Text("当前查到的最新稳定版 "+g.Latest.Version+"。旧版可能缺少安全更新，安装前请备份。",12,"#93560C",false,8);
@@ -370,7 +373,7 @@ public partial class Shell {
             if(installed.Count>0)ActionButton("查看已安装记录",()=>OpenEntry(installed.First()),false,bar);
             if(local.Count>0)ActionButton("本机文件  "+local.Count,()=>OpenEntry(local.First()),false,bar);
         }
-        var loose=g.Loose.Where(x=>!x.Risk).ToList();
+        var loose=g.Loose.Where(x=>!x.Risk&&x!=website).ToList();
         if(loose.Count>0&&preferred==null)foreach(var e in loose)ItemRow(e);
         var prior=g.Versions.Where(v=>v.Released&&v!=g.Latest&&!v.Preview).ToList();
         if(prior.Count>0){
