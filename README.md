@@ -7,22 +7,22 @@
 | 平台 | 版本 | 下载与使用 |
 | --- | --- | --- |
 | Windows 10 / 11 | 2.0.0 | [下载便携版 EXE](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-Windows-2.0.0.exe) · [使用说明](#windows-便携版) |
-| Android 7.0 及以上 | 2.0.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-Android-2.0.0.apk) · [手机版说明](mobile/README.md) |
-| iPhone | 2.0.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/PackFinder-iOS-2.0.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
+| Android 7.0 及以上 | 2.1.0 试用版 | [下载通用 APK](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/PackFinder-Android-2.1.0.apk) · [手机版说明](mobile/README.md) |
+| iPhone | 2.1.0 需自签 | [下载未签名 IPA](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/PackFinder-iOS-2.1.0-unsigned.ipa) · [个人签名步骤](mobile/README.md#iphone-构建与自签) |
 
-[全部发行文件及源码](https://github.com/Qihe72/PackFinder/releases/tag/v2.0.0) · [SHA-256 校验值](https://github.com/Qihe72/PackFinder/releases/download/v2.0.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52333816575)
+[手机版 2.1 源码与安装包](https://github.com/Qihe72/PackFinder/releases/tag/mobile-v2.1.0) · [手机版 SHA-256](https://github.com/Qihe72/PackFinder/releases/download/mobile-v2.1.0/SHA256SUMS.txt) · [iOS 构建记录](https://github.com/Qihe72/PackFinder/actions/runs/52429485061) · [Windows 2.0 源码与校验值](https://github.com/Qihe72/PackFinder/releases/tag/v2.0.0)
 
-## 2.0 的搜索方式
+## 常用搜索
 
 | 目标 | 操作 |
 | --- | --- |
 | 找当前版本 | 搜「微信」，在应用概览中比对已装版本、本机文件和联网查到的最新稳定版。 |
-| 找指定版本 | 搜「Windows 微信 3.9」或点「历史版本」。版本记录可以展开查看同一版本的多个来源。没有确认的匹配时会提示。 |
+| 找指定版本 | 搜「Windows 微信 3.9」。手机版在结果页点「历史版本」或「版本记录」查看同一版本的多个来源。没有确认的匹配时会提示。 |
 | 找之前下载的文件 | 搜「下载过的微信」或文件名。文件名查询只在本机执行。 |
 | 识别安装包 | Windows 可直接拖入一个文件，两端都能点「识别安装包」选择文件。可读取 EXE、APK 信息并计算 SHA256。 |
-| 看设备上的应用 | 点「本机应用」。Windows 按登记记录定位，Android 列出系统允许查看的应用，iOS 只展示已授权的文件。 |
+| 看设备上的应用 | 手机版点底部「本机」，Windows 点「本机应用」。Windows 按登记记录定位，Android 列出系统允许查看的应用，iOS 只展示已授权的文件。 |
 
-正常联网搜索就会显示第三方网站、存档等线索，并标注来源与风险。论坛和网盘标为高风险。深度检索额外查询公开分享、论坛和更多发布记录。标注依据是来源类型，未对文件进行病毒扫描。网页标题、文件名和目录只是线索，缺少的签名、发布者或校验值会标明未知。旧版可能缺少安全更新。
+普通联网搜索也会查找第三方网站、存档等线索。手机版点「其他来源」或「第三方线索」查看来源与风险。论坛和网盘标为高风险。深度检索额外查询公开分享、论坛和更多发布记录。标注依据是来源类型，未对文件进行病毒扫描。网页标题、文件名和目录只是线索，缺少的签名、发布者或校验值会标明未知。旧版可能缺少安全更新。
 
 最新稳定版按当前平台已返回的版本记录判断，测试版和第三方线索不参与推荐。源站限流、附件失效、地区差异和版本记录缺失都会影响覆盖范围。App Store 仅提供当前可查版本。没有完整历史记录时可继续查看原始发布页。下载寻包自己的旧版本请访问[全部发行记录](https://github.com/Qihe72/PackFinder/releases)。
 
@@ -39,9 +39,17 @@
 
 只靠目录命中的 Windows 文件会标成「待核对」，详情会显示命中的目录。微信和 QQ 的公共收件目录不代表文件所属应用。没有可用文件信息、目录名和应用名也无关时，请按原始文件名或扩展名查找。所有识别信息都可能不完整或被伪造，不能代替签名或来源检查。
 
-## 手机版
+## 手机版 2.1
 
-默认查询当前设备平台，也能切换到 Android、iOS 或 Windows。可以试试搜索「Termux」「微信」或「CC Switch」。正常联网搜索即可查看历史记录和第三方线索。部分来源可能限流或只提供网页入口。
+打开应用就能搜索。输入「寻包」「微信」或「Termux」，默认查当前设备平台。点右上角可切换平台、开启深度检索或配置 API。选「识别安装包」可直接检查单个文件。
+
+结果页优先显示一个可核对来源的稳定版。点来源查看文件详情，点「历史版本」或「其他来源」继续比较。只有第三方线索时会提示风险，不推荐下载。
+
+| 首页 | 搜索结果 |
+| --- | --- |
+| <img src="PackFinder-2.1-home.png" width="280" alt="手机版首页"> | <img src="PackFinder-2.1-results.png" width="280" alt="手机版搜索结果示例"> |
+
+以上为 Flutter 渲染预览，版本和来源使用示例数据。
 
 默认检索无需注册或付费 API。可自行配置兼容接口来扩展别名。下载支持暂停、重试和断点续传，实际能力取决于来源。请核对第三方文件的发布者与校验值。Android 包使用测试签名，iPhone 需自行签名。
 
